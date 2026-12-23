@@ -1,0 +1,14 @@
+{
+  "name": "flip-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time WoW Classic Forever Auction House Snipe & Flip Dashboard (Undermine Exchange + Wowhead)",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
