@@ -1,6 +1,6 @@
-// ——— Stato UI ———
+// ——— UI State ———
 let appState = null;
-let activeTier = 'STRICT'; // Default: SOLO veri affari TSM Sniper!
+let activeTier = 'STRICT'; // Default: true TSM Snipes only
 let soundEnabled = false;
 
 const DONE_STORAGE_KEY = 'flip-radar-done-v1';
@@ -20,7 +20,7 @@ function saveDone() {
   } catch {}
 }
 
-// ——— Utilità ———
+// ——— Utilities ———
 function escapeHtml(s) {
   return String(s ?? '')
     .replaceAll('&', '&amp;')
@@ -45,12 +45,12 @@ function formatCopper(copper) {
 function formatAgo(iso) {
   if (!iso) return '—';
   const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (sec < 60) return `${sec}s fa`;
+  if (sec < 60) return `${sec}s ago`;
   const min = Math.floor(sec / 60);
   const rem = sec % 60;
-  if (min < 60) return `${min}m ${rem}s fa`;
+  if (min < 60) return `${min}m ${rem}s ago`;
   const hrs = Math.floor(min / 60);
-  return `${hrs}h ${min % 60}m fa`;
+  return `${hrs}h ${min % 60}m ago`;
 }
 
 function formatCountdown(iso) {
@@ -87,7 +87,7 @@ function playSnipePing() {
   } catch {}
 }
 
-// ——— Elementi DOM ———
+// ——— DOM Elements ———
 const dotEl = document.getElementById('live-dot');
 const realmBadge = document.getElementById('realm-badge');
 const snapshotAgeEl = document.getElementById('snapshot-age');
@@ -125,21 +125,21 @@ function renderLadder(opp) {
       parts.push(`<span class="gap-divider">▲ GAP +${opp.stepJumpPct.toFixed(0)}% ▲</span>`);
     }
     const cls = i < cut ? 'pill pill-buy' : i === cut ? 'pill pill-wall' : 'pill';
-    const tag = i < cut ? 'COMPRA · ' : i === cut ? 'MURO X · ' : '';
+    const tag = i < cut ? 'BUY · ' : i === cut ? 'WALL X · ' : '';
     parts.push(
       `<span class="${cls}" title="${tag}${formatCopper(a.price)} × ${a.quantity}">${formatCopper(a.price)}<em>×${a.quantity}</em></span>`
     );
   });
 
   if (opp.totalListings > auctions.length) {
-    parts.push(`<span class="pill">… +${opp.totalListings - auctions.length} altri listini</span>`);
+    parts.push(`<span class="pill">… +${opp.totalListings - auctions.length} more listings</span>`);
   }
 
   return `
     <div class="ladder-wrap">
       <div class="ladder-header">
-        <span>Order Book live (${opp.totalListings} listini · ${opp.totalQty} unità) — viola = lotto da comprare · dopo il GAP = muro mercato</span>
-        <span>Mediana: <strong>${formatCopper(opp.recentMedian)}</strong> · Soglia TSM: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong></span>
+        <span>Live Order Book (${opp.totalListings} listings · ${opp.totalQty} units) — violet = buy batch · after GAP = market wall</span>
+        <span>Median: <strong>${formatCopper(opp.recentMedian)}</strong> · TSM cap: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong></span>
       </div>
       <div class="ladder">${parts.join('')}</div>
     </div>
@@ -161,9 +161,9 @@ function renderCard(opp) {
 
   const archPrefix = opp.tier === 'STRICT' ? '🎯 ' : opp.tier === 'BALANCED' ? '⚡ ' : '✕ ';
   const newBadge = opp.isNew
-    ? `<span class="badge badge-new">NUOVO</span>`
+    ? `<span class="badge badge-new">NEW</span>`
     : opp.priceDropped
-      ? `<span class="badge badge-new">RIBASSO −${formatCopper(opp.prevMinBuyout - opp.minBuyout)}</span>`
+      ? `<span class="badge badge-new">DROP −${formatCopper(opp.prevMinBuyout - opp.minBuyout)}</span>`
       : '';
 
   const ilvlBadge = opp.itemLevel
@@ -177,7 +177,7 @@ function renderCard(opp) {
   const failuresHtml =
     opp.tier !== 'STRICT' && (opp.strictFailures || []).length > 0
       ? `<div class="reject-box">
-          <strong>Perché non passa TSM Sniper rigoroso:</strong>
+          <strong>Failed strict TSM Sniper gates:</strong>
           ${opp.strictFailures.map((f) => `<p class="reject-reason">✕ ${escapeHtml(f)}</p>`).join('')}
         </div>`
       : '';
@@ -201,15 +201,15 @@ function renderCard(opp) {
             ${ilvlBadge}
           </div>
           <div class="item-sub">
-            ID #${opp.itemId} · Prezzo al <strong>${opp.tsmBuyPctOfAnchor}%</strong> della doppia ancora · Quota book: ${opp.undercutSharePct}%
+            ID #${opp.itemId} · Priced at <strong>${opp.tsmBuyPctOfAnchor}%</strong> of dual anchor · Undercut share: ${opp.undercutSharePct}%
           </div>
         </div>
-        <div class="score-box" title="Score 0-100: Anomalia Book /35, Conferma Mediana /20, Profitto&ROI /25, Liquidità /20">
+        <div class="score-box" title="Score 0-100: Book Anomaly /35, Median Confirmation /20, Profit&ROI /25, Liquidity /20">
           <div class="score-num">${opp.score}<small>/100</small></div>
           <div class="score-bars">
             <span>Gap ${sb.anomaly}/35</span>
             <span>Med ${sb.confirmation}/20</span>
-            <span>€ ${sb.profit}/25</span>
+            <span>$ ${sb.profit}/25</span>
             <span>Liq ${sb.liquidity}/20</span>
           </div>
         </div>
@@ -217,29 +217,29 @@ function renderCard(opp) {
 
       <div class="metrics-row">
         <div class="metric">
-          <span class="metric-label">Compra subito</span>
-          <span class="metric-val">${opp.buyUnits}× da ${formatCopper(opp.minBuyout)}</span>
-          <span class="metric-sub">Costo lotto: ${formatCopper(opp.buyCost)} (${opp.buyListings} list.)</span>
+          <span class="metric-label">Buy now</span>
+          <span class="metric-val">${opp.buyUnits}× from ${formatCopper(opp.minBuyout)}</span>
+          <span class="metric-sub">Batch cost: ${formatCopper(opp.buyCost)} (${opp.buyListings} list.)</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Muro mercato (X)</span>
+          <span class="metric-label">Market wall (X)</span>
           <span class="metric-val">${formatCopper(opp.wallPrice)}</span>
-          <span class="metric-sub">Salto +${opp.stepJumpPct}% · ${opp.wallUnits} unità</span>
+          <span class="metric-sub">Jump +${opp.stepJumpPct}% · ${opp.wallUnits} units</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Rivendi a (sicuro)</span>
+          <span class="metric-label">Safe relist</span>
           <span class="metric-val">${formatCopper(opp.safeExit)}</span>
-          <span class="metric-sub">min(Muro, Mediana) −1%</span>
+          <span class="metric-sub">min(Wall, Median) −1%</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Guadagno netto lotto</span>
+          <span class="metric-label">Batch net profit</span>
           <span class="metric-val profit">+${formatCopper(opp.netProfitBatch)}</span>
-          <span class="metric-sub">×1 unità: +${formatCopper(opp.netProfitUnit)} (netto 5%)</span>
+          <span class="metric-sub">Per unit: +${formatCopper(opp.netProfitUnit)} (net 5%)</span>
         </div>
         <div class="metric">
-          <span class="metric-label">ROI netto</span>
+          <span class="metric-label">Net ROI</span>
           <span class="metric-val profit">+${opp.roiPct}%</span>
-          <span class="metric-sub">su capitale investito</span>
+          <span class="metric-sub">on capital spent</span>
         </div>
       </div>
 
@@ -253,13 +253,13 @@ function renderCard(opp) {
 
       <div class="card-actions">
         <button type="button" class="btn btn-primary btn-sm" data-copy="${escapeHtml(opp.name)}">
-          📋 Copia nome per AH
+          📋 Copy name for AH
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-toggle-done="${opp.itemId}" data-price="${opp.minBuyout}">
-          ${done ? '↩ Ripristina' : '✓ Preso'}
+          ${done ? '↩ Restore' : '✓ Bought'}
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-ignore-id="${opp.itemId}" data-ignore-name="${escapeHtml(opp.name)}" title="Aggiungi alla Ignore List permanente stile TSM">
-          🚫 Ignora
+        <button type="button" class="btn btn-ghost btn-sm" data-ignore-id="${opp.itemId}" data-ignore-name="${escapeHtml(opp.name)}" title="Add to persistent TSM Ignore List">
+          🚫 Ignore
         </button>
         <a class="btn btn-ghost btn-sm" href="${escapeHtml(opp.wowheadUrl)}" target="_blank" rel="noopener">
           Wowhead ↗
@@ -285,13 +285,13 @@ function renderIgnoreList() {
       (it) =>
         `<span class="ignore-pill">
           ${escapeHtml(it.name)} <small>#${it.id}</small>
-          <button type="button" data-unignore-id="${it.id}" title="Rimuovi dalla Ignore List">✕</button>
+          <button type="button" data-unignore-id="${it.id}" title="Remove from Ignore List">✕</button>
         </span>`
     )
     .join('');
 }
 
-// ——— Render intero stato ———
+// ——— Render full state ———
 function renderAll() {
   if (!appState) return;
   const scan = appState.scan;
@@ -300,12 +300,12 @@ function renderAll() {
   renderIgnoreList();
 
   btnScan.disabled = Boolean(appState.scanning);
-  btnScan.textContent = appState.scanning ? '… Scansione' : '↻ Scansiona ora';
+  btnScan.textContent = appState.scanning ? '… Scanning' : '↻ Scan now';
   dotEl.className = appState.scanning ? 'live-dot scanning' : 'live-dot connected';
 
   if (appState.scanning && appState.progress) {
     progressWrap.hidden = false;
-    progressLabel.textContent = appState.progress.message || 'Scansione TSM in corso…';
+    progressLabel.textContent = appState.progress.message || 'Running TSM scan…';
     if (appState.progress.total > 0) {
       const pct = Math.max(8, Math.round((appState.progress.done / appState.progress.total) * 100));
       progressBar.style.width = `${pct}%`;
@@ -318,7 +318,7 @@ function renderAll() {
 
   if (appState.lastError) {
     errorBanner.hidden = false;
-    errorBanner.textContent = `⚠ Errore ultima scansione: ${appState.lastError}`;
+    errorBanner.textContent = `⚠ Last scan error: ${appState.lastError}`;
   } else {
     errorBanner.hidden = true;
   }
@@ -338,7 +338,7 @@ function renderAll() {
   }
 
   if (!scan || !Array.isArray(scan.opportunities)) {
-    cardsRoot.innerHTML = `<div class="empty-state">Prima scansione TSM live in corso… attendi qualche secondo.</div>`;
+    cardsRoot.innerHTML = `<div class="empty-state">Running initial live TSM scan… hold tight.</div>`;
     return;
   }
 
@@ -356,9 +356,9 @@ function renderAll() {
     : '—';
   document.getElementById('kpi-top-name').textContent = bestStrict
     ? `${bestStrict.name} (+${bestStrict.roiPct}% ROI)`
-    : 'In attesa di un vero affare TSM';
-  document.getElementById('kpi-books').textContent = `${scan.stats?.inspectedBooks ?? all.length} / ${rejectedItems.length} scart.`;
-  document.getElementById('kpi-realm-total').textContent = `su ${(scan.stats?.totalInRealm ?? 0).toLocaleString('it-IT')} oggetti in asta`;
+    : 'Waiting for a clean TSM snipe';
+  document.getElementById('kpi-books').textContent = `${scan.stats?.inspectedBooks ?? all.length} / ${rejectedItems.length} rej.`;
+  document.getElementById('kpi-realm-total').textContent = `out of ${(scan.stats?.totalInRealm ?? 0).toLocaleString('en-US')} AH items`;
 
   document.getElementById('count-strict').textContent = String(strictItems.length);
   document.getElementById('count-balanced').textContent = String(balancedItems.length);
@@ -369,7 +369,7 @@ function renderAll() {
   btnResetDone.hidden = doneCount === 0;
 
   scanDurationEl.textContent = scan.durationMs
-    ? `Ultima scansione: ${(scan.durationMs / 1000).toFixed(1)}s`
+    ? `Last scan: ${(scan.durationMs / 1000).toFixed(2)}s`
     : '';
 
   const q = fSearch.value.trim().toLowerCase();
@@ -411,16 +411,16 @@ function renderAll() {
       cardsRoot.innerHTML = `
         <div class="empty-state empty-radar">
           <div class="empty-icon">🎯</div>
-          <strong>Nessun vero TSM Snipe in questo snapshot</strong>
+          <strong>No clean TSM Snipes in this snapshot</strong>
           <p>
-            Il radar ha verificato <strong>${scan.stats?.inspectedBooks ?? 0} order book</strong> su
-            <strong>${(scan.stats?.totalInRealm ?? 0).toLocaleString('it-IT')} oggetti</strong> e ha bloccato
-            tutte le trappole e gli affari mediocri — esattamente come deve fare uno sniper TSM.<br />
-            Attiva <strong>🔔 Suono ON</strong> in alto: appena arriva un nuovo snapshot AH con un errore di prezzo reale, verrai avvisato subito.
+            The radar inspected <strong>${scan.stats?.inspectedBooks ?? 0} order books</strong> across
+            <strong>${(scan.stats?.totalInRealm ?? 0).toLocaleString('en-US')} AH items</strong> and filtered out
+            all traps and weak margins — exactly how a real TSM sniper works.<br />
+            Turn on <strong>🔔 Sound ON</strong> above to get pinged the moment a real misprice lands in the next snapshot.
           </p>
         </div>`;
     } else {
-      cardsRoot.innerHTML = `<div class="empty-state">Nessun oggetto corrisponde ai filtri attuali.</div>`;
+      cardsRoot.innerHTML = `<div class="empty-state">No items match the current filters.</div>`;
     }
     return;
   }
@@ -431,13 +431,13 @@ function renderAll() {
 function updateTimers() {
   if (!appState) return;
   const snap = appState.scan?.snapshotAt;
-  snapshotAgeEl.textContent = snap ? `Snapshot AH: ${formatAgo(snap)}` : 'Snapshot AH: —';
+  snapshotAgeEl.textContent = snap ? `AH Snapshot: ${formatAgo(snap)}` : 'AH Snapshot: —';
   nextCheckEl.textContent = appState.scanning
-    ? 'Scansione live…'
-    : `Prossimo check: ${formatCountdown(appState.nextCheckAt)}`;
+    ? 'Scanning live…'
+    : `Next check: ${formatCountdown(appState.nextCheckAt)}`;
 }
 
-// ——— Eventi UI ———
+// ——— UI Events ———
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
@@ -456,13 +456,13 @@ btnResetDone.addEventListener('click', () => {
   doneItems = {};
   saveDone();
   renderAll();
-  showToast('Elementi presi ripristinati');
+  showToast('Restored bought items');
 });
 
 btnScan.addEventListener('click', async () => {
   if (appState?.mode === 'cloudflare') {
     appState.scanning = true;
-    appState.progress = { phase: 'start', message: 'Scansione live su Cloudflare Workers…' };
+    appState.progress = { phase: 'start', message: 'Running live scan on Cloudflare Workers…' };
     renderAll();
     updateTimers();
   }
@@ -475,9 +475,9 @@ btnScan.addEventListener('click', async () => {
       updateTimers();
       if (data.freshSnipesCount > 0) {
         playSnipePing();
-        showToast(`🎯 ${data.freshSnipesCount} nuovi TSM Snipe rilevati!`);
+        showToast(`🎯 ${data.freshSnipesCount} new TSM Snipes spotted!`);
       } else if (!data.error) {
-        showToast('Scansione completata');
+        showToast('Scan complete');
       }
     }
   } catch {
@@ -486,13 +486,13 @@ btnScan.addEventListener('click', async () => {
       appState.progress = null;
       renderAll();
     }
-    showToast('Errore avvio scansione');
+    showToast('Failed to trigger scan');
   }
 });
 
 btnSound.addEventListener('click', () => {
   soundEnabled = !soundEnabled;
-  btnSound.textContent = soundEnabled ? '🔔 Suono ON' : '🔕 Suono OFF';
+  btnSound.textContent = soundEnabled ? '🔔 Sound ON' : '🔕 Sound OFF';
   btnSound.classList.toggle('active', soundEnabled);
   if (soundEnabled) playSnipePing();
 });
@@ -522,9 +522,9 @@ ignoreListEl.addEventListener('click', async (e) => {
       appState = data;
       renderAll();
     }
-    showToast(`Rimosso #${id} dalla Ignore List`);
+    showToast(`Removed #${id} from Ignore List`);
   } catch {
-    showToast('Errore rimozione Ignore List');
+    showToast('Failed to update Ignore List');
   }
 });
 
@@ -534,9 +534,9 @@ cardsRoot.addEventListener('click', async (e) => {
     const name = copyBtn.dataset.copy;
     try {
       await navigator.clipboard.writeText(name);
-      showToast(`Copiato: ${name}`);
+      showToast(`Copied: ${name}`);
     } catch {
-      showToast('Copia non riuscita');
+      showToast('Copy failed');
     }
     return;
   }
@@ -556,9 +556,9 @@ cardsRoot.addEventListener('click', async (e) => {
         appState = data;
         renderAll();
       }
-      showToast(`Ignorato per sempre: ${name}`);
+      showToast(`Permanently ignored: ${name}`);
     } catch {
-      showToast('Errore salvataggio Ignore List');
+      showToast('Failed to save Ignore List');
     }
     return;
   }
@@ -569,17 +569,17 @@ cardsRoot.addEventListener('click', async (e) => {
     const price = Number(doneBtn.dataset.price);
     if (doneItems[id] === price) {
       delete doneItems[id];
-      showToast('Ripristinato nella lista');
+      showToast('Restored to list');
     } else {
       doneItems[id] = price;
-      showToast('Segnato come preso');
+      showToast('Marked as bought');
     }
     saveDone();
     renderAll();
   }
 });
 
-// ——— Connessione Live: SSE in locale, polling leggero su Cloudflare KV ———
+// ——— Live Connection: SSE locally, lightweight KV polling on Cloudflare ———
 async function pollCloudflareState() {
   if (appState?.scanning) return;
   try {
@@ -603,7 +603,7 @@ async function pollCloudflareState() {
       );
       if (newStrict.length > 0) {
         playSnipePing();
-        showToast(`🎯 ${newStrict.length} nuovi TSM Snipe rilevati!`);
+        showToast(`🎯 ${newStrict.length} new TSM Snipes spotted!`);
       }
     }
   } catch {
@@ -663,7 +663,7 @@ async function initConnection() {
     updateTimers();
     if (next.freshSnipesCount > 0) {
       playSnipePing();
-      showToast(`🎯 ${next.freshSnipesCount} nuovi TSM Snipe rilevati!`);
+      showToast(`🎯 ${next.freshSnipesCount} new TSM Snipes spotted!`);
     }
   });
 

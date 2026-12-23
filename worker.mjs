@@ -85,7 +85,7 @@ async function buildPublicState(env, extra = {}) {
 async function performWorkerScan(env, { force = false } = {}) {
   const apiKey = env.UNDERMINE_API_KEY;
   if (!apiKey) {
-    throw new Error('Secret UNDERMINE_API_KEY non configurato sul Worker.');
+    throw new Error('UNDERMINE_API_KEY secret is not configured on this Worker.');
   }
 
   const [prevScan, prevEtag, metaCache, ignoreMap, history] = await Promise.all([
@@ -201,7 +201,7 @@ export default {
     if (request.method === 'POST' && pathname === '/api/ignore') {
       const body = await request.json().catch(() => ({}));
       const id = Number(body.itemId);
-      if (!id) return jsonResponse({ error: 'itemId richiesto' }, 400);
+      if (!id) return jsonResponse({ error: 'itemId required' }, 400);
       const ignoreMap = await kvGetJson(env.FLIP_KV, KV_KEYS.ignore, {});
       ignoreMap[String(id)] = {
         id,

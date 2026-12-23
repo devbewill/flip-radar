@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="it" data-theme="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0c0c0b" />
-    <title>Flip Radar — TSM Sniper Live · WoW Forever EU</title>
+    <meta name="theme-color" content="#0f0f0e" />
+    <title>Flip Radar — Live TSM Sniper · WoW Forever EU</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23101010'/%3E%3Ctext x='50' y='72' font-size='64' font-family='Arial,sans-serif' font-weight='800' fill='%23bf7dff' text-anchor='middle'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E"
@@ -21,167 +21,167 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
-          <span class="live-dot" id="live-dot" title="Connessione live SSE"></span>
+          <span class="live-dot" id="live-dot" title="Live connection"></span>
           <span class="brand-title">FLIP<span class="accent">RADAR</span></span>
           <span class="realm-badge" id="realm-badge">EU Forever · Alliance PvE</span>
         </div>
 
         <div class="topbar-meta">
-          <span class="meta-chip" id="snapshot-age">Snapshot AH: —</span>
-          <span class="meta-chip" id="next-check">Prossimo check: —</span>
+          <span class="meta-chip" id="snapshot-age">AH Snapshot: —</span>
+          <span class="meta-chip" id="next-check">Next check: —</span>
         </div>
 
         <div class="topbar-actions">
-          <button type="button" class="btn btn-primary" id="btn-scan">↻ Scansiona ora</button>
-          <button type="button" class="btn btn-ghost" id="btn-sound" title="Avviso sonoro su nuovi TSM Snipe">
-            🔕 Suono OFF
+          <button type="button" class="btn btn-primary" id="btn-scan">↻ Scan now</button>
+          <button type="button" class="btn btn-ghost" id="btn-sound" title="Sound alert on new TSM Snipes">
+            🔕 Sound OFF
           </button>
-          <button type="button" class="btn btn-ghost" id="btn-theme" title="Cambia tema">◐</button>
+          <button type="button" class="btn btn-ghost" id="btn-theme" title="Toggle theme">◐</button>
         </div>
       </div>
 
       <div class="progress-wrap" id="progress-wrap" hidden>
         <div class="progress-bar" id="progress-bar"></div>
-        <span class="progress-label" id="progress-label">Scansione TSM in corso…</span>
+        <span class="progress-label" id="progress-label">Running TSM scan…</span>
       </div>
     </header>
 
     <main class="container">
       <!-- KPI bar -->
-      <section class="kpi-grid" aria-label="Riepilogo scansione TSM">
+      <section class="kpi-grid" aria-label="TSM scan summary">
         <div class="kpi-card kpi-snipe">
-          <span class="kpi-label">🎯 Veri TSM Snipe ora</span>
+          <span class="kpi-label">🎯 Live TSM Snipes</span>
           <strong class="kpi-value" id="kpi-snipes">—</strong>
-          <span class="kpi-sub">Superano tutti i 7 cancelli rigidi</span>
+          <span class="kpi-sub">Pass all 7 strict gates</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">⚡ Quasi-Snipe / Reset</span>
+          <span class="kpi-label">⚡ Near-Snipes / Resets</span>
           <strong class="kpi-value" id="kpi-resets">—</strong>
-          <span class="kpi-sub">Visibili in modalità Bilanciata</span>
+          <span class="kpi-sub">Shown in Balanced tab</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Miglior colpo TSM</span>
+          <span class="kpi-label">Top TSM Profit</span>
           <strong class="kpi-value profit" id="kpi-top-profit">—</strong>
-          <span class="kpi-sub" id="kpi-top-name">Nessun colpo in attesa</span>
+          <span class="kpi-sub" id="kpi-top-name">Waiting for a clean snipe</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Filtrati / Scartati</span>
+          <span class="kpi-label">Books Checked / Filtered</span>
           <strong class="kpi-value" id="kpi-books">—</strong>
-          <span class="kpi-sub" id="kpi-realm-total">su — oggetti in asta</span>
+          <span class="kpi-sub" id="kpi-realm-total">out of — AH items</span>
         </div>
       </section>
 
-      <!-- Spiegazione dei 7 cancelli TSM -->
+      <!-- 7 TSM gates explainer -->
       <details class="logic-box">
         <summary>
-          <span>Formula TSM Sniper (7 cancelli anti-rumore &amp; anti-trappole)</span>
-          <span class="summary-hint">Apri regole ▾</span>
+          <span>TSM Sniper Formula (7 Anti-Noise &amp; Anti-Trap Gates)</span>
+          <span class="summary-hint">Show rules ▾</span>
         </summary>
         <div class="logic-grid">
           <div>
-            <h3>1. Zero spazzatura &amp; ilvl</h3>
+            <h3>1. No Trash &amp; ilvl Gate</h3>
             <p>
-              Scarta sempre <strong>grigi (q0)</strong>, <strong>BoP</strong>, <strong>bianchi non materiali</strong>
-              e <strong>Equip BoE</strong> con <code>ilvl &lt; 40</code> (salvo Rari/Epici): elimina le trappole
-              di basso livello.
+              Always blocks <strong>gray (q0)</strong>, <strong>BoP</strong>, <strong>white non-materials</strong>,
+              and <strong>BoE gear</strong> with <code>ilvl &lt; 40</code> (unless Rare/Epic) to filter out
+              unsellable low-level traps.
             </p>
           </div>
           <div>
-            <h3>2. Doppia ancora TSM</h3>
+            <h3>2. Dual TSM Anchor</h3>
             <p>
-              Come <code>min(DBMarket, DBRegion)</code> in TSM, incrocia <strong>Muro X</strong> e
-              <strong>Mediana storica</strong>: accetta solo <code>≤ 72%</code> per Materiali/Consumabili e
-              <code>≤ 62%</code> per Equip/Ricette.
+              Like <code>min(DBMarket, DBRegion)</code> in TSM, checks both <strong>Wall X</strong> and
+              <strong>Recent Median</strong>: allows only <code>≤ 72%</code> for Trade Goods/Consumables and
+              <code>≤ 62%</code> for Gear/Recipes.
             </p>
           </div>
           <div>
-            <h3>3. Anomalia isolata</h3>
+            <h3>3. Isolated Anomaly</h3>
             <p>
-              Richiede al massimo <strong>1–2 venditori</strong> sottocosto (<code>≤ 30%</code> del book),
-              scalino netto <code>≥ 22–30%</code> e un <strong>muro solido</strong> dietro (anti-crash).
+              Requires at most <strong>1–2 undercut listings</strong> (<code>≤ 30%</code> of the book), a sharp
+              gap <code>≥ 22–30%</code>, and a <strong>solid wall</strong> behind it (anti-crash guard).
             </p>
           </div>
           <div>
-            <h3>4. Profitto netto &amp; Ignore</h3>
+            <h3>4. Net Profit &amp; Ignore List</h3>
             <p>
-              Qualsiasi affare sopra <strong>+1g netto</strong> (dopo 5% AH) con ROI <strong>≥ +28%</strong>
-              su Materiali/Consumabili e <strong>≥ +45%</strong> su Equip/Ricette. Supporta <strong>Ignore List</strong> persistente stile TSM.
+              Any deal above <strong>+50s net</strong> (after 5% AH cut) with <strong>≥ +28% ROI</strong> on
+              Trade Goods/Consumables or <strong>≥ +45% ROI</strong> on Gear/Recipes. Synced TSM <strong>Ignore List</strong> included.
             </p>
           </div>
         </div>
       </details>
 
-      <!-- Barra filtri -->
-      <section class="filters" aria-label="Filtri offerte">
+      <!-- Filters -->
+      <section class="filters" aria-label="Deal filters">
         <div class="filter-tabs" role="tablist">
           <button type="button" class="tab active" data-tier="STRICT">
             🎯 TSM Sniper (<span id="count-strict">0</span>)
           </button>
           <button type="button" class="tab" data-tier="BALANCED">
-            ⚡ Bilanciato (<span id="count-balanced">0</span>)
+            ⚡ Balanced (<span id="count-balanced">0</span>)
           </button>
           <button type="button" class="tab" data-tier="AUDIT">
-            🔍 Scartati / Audit (<span id="count-rejected">0</span>)
+            🔍 Rejected / Audit (<span id="count-rejected">0</span>)
           </button>
         </div>
 
         <div class="filter-controls">
           <label class="field">
-            <span>Cerca</span>
-            <input type="search" id="f-search" placeholder="Nome oggetto o ID…" />
+            <span>Search</span>
+            <input type="search" id="f-search" placeholder="Item name or ID…" />
           </label>
           <label class="field field-sm">
-            <span>Cap buyout (g)</span>
-            <input type="number" id="f-max-cost" min="0" step="10" placeholder="es. 500" />
+            <span>Max buyout (g)</span>
+            <input type="number" id="f-max-cost" min="0" step="10" placeholder="e.g. 500" />
           </label>
           <label class="field field-sm">
-            <span>Profitto min (g)</span>
-            <input type="number" id="f-min-profit" min="0" step="5" placeholder="es. 10" />
+            <span>Min profit (g)</span>
+            <input type="number" id="f-min-profit" min="0" step="1" placeholder="e.g. 1" />
           </label>
           <label class="field">
-            <span>Ordina per</span>
+            <span>Sort by</span>
             <select id="f-sort">
-              <option value="score">Score TSM</option>
-              <option value="gap">Salto % (Gap book)</option>
-              <option value="profit">Profitto netto lotto</option>
-              <option value="roi">ROI %</option>
-              <option value="cost">Costo più basso</option>
+              <option value="score">TSM Score</option>
+              <option value="gap">Gap % (Book jump)</option>
+              <option value="profit">Batch net profit</option>
+              <option value="roi">Net ROI %</option>
+              <option value="cost">Lowest buyout</option>
             </select>
           </label>
           <label class="check">
             <input type="checkbox" id="f-liquid-only" />
-            <span>Solo Materiali / Consumabili</span>
+            <span>Trade Goods / Consumables only</span>
           </label>
           <label class="check">
             <input type="checkbox" id="f-hide-done" checked />
-            <span>Nascondi presi (<span id="count-done">0</span>)</span>
+            <span>Hide bought (<span id="count-done">0</span>)</span>
           </label>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-done" hidden>
-            Ripristina presi
+            Reset bought
           </button>
         </div>
 
         <details class="ignore-drawer" id="ignore-drawer" hidden>
-          <summary>🚫 Ignore List TSM (<span id="count-ignored">0</span> oggetti ignorati permanentemente)</summary>
+          <summary>🚫 TSM Ignore List (<span id="count-ignored">0</span> permanently ignored items)</summary>
           <div class="ignore-list" id="ignore-list"></div>
         </details>
       </section>
 
       <div class="error-banner" id="error-banner" hidden></div>
 
-      <!-- Feed nuovi snipe -->
+      <!-- New snipes alert strip -->
       <section class="alerts-strip" id="alerts-strip" hidden>
-        <span class="alerts-title">🔔 Nuovi TSM Snipe rilevati in questa sessione:</span>
+        <span class="alerts-title">🔔 New TSM Snipes spotted this session:</span>
         <div class="alerts-list" id="alerts-list"></div>
       </section>
 
-      <!-- Lista Opportunity Cards -->
+      <!-- Opportunity cards -->
       <section class="cards" id="cards-root" aria-live="polite">
-        <div class="empty-state">Connessione al motore TSM Sniper e prima scansione in corso…</div>
+        <div class="empty-state">Connecting to live TSM Sniper engine…</div>
       </section>
 
       <footer class="footer">
-        <span>Prezzi: <a href="https://undermine.exchange" target="_blank" rel="noopener">Undermine Exchange</a> · Metadati: Wowhead Forever</span>
+        <span>Prices: <a href="https://undermine.exchange" target="_blank" rel="noopener">Undermine Exchange</a> · Metadata: Wowhead Forever</span>
         <span id="scan-duration"></span>
       </footer>
     </main>
