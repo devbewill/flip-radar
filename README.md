@@ -107,8 +107,8 @@ Ispirata alle formule di sniping di **TradeSkillMaster (TSM)** (`min(0.5 * dbmar
 3. **Scalino netto sull'Order Book:** salto netto `≥ 22%` (Materiali/Consumabili) o `≥ 30%` (Equip/Ricette) tra il lotto sottocosto e il muro successivo `X`.
 4. **Isolamento (Anti-Crash) + Solidità del Muro:** al massimo **1–2 venditori** sottocosto (`≤ 30%` delle unità del book) e muro reale dietro (`≥ 4` unità per liquidi, `≥ 2` listini per lenti).
 5. **Profitto netto minimo + ROI minimo (dopo il 5% AH cut):**
-   - Materiali / Consumabili: **≥ +5g** netti e **≥ +28% ROI**.
-   - Equip / Ricette / Altro: **≥ +25g** netti e **≥ +45% ROI**.
+   - Qualsiasi affare con profitto netto del lotto **≥ +1g** (`10.000` rame).
+   - ROI minimo: **≥ +28%** su Materiali / Consumabili, **≥ +45%** su Equip / Ricette / Altro.
 6. **Target di rivendita prudente:** `safeExit = round(min(wallPrice, recentMedian) × 0.99)`.
 7. **Ignore List persistente (stile TSM):** bottone `🚫 Ignora` su ogni card salvato in `.cache/ignore-list.json` (`POST /api/ignore` / `DELETE /api/ignore/:id`).
 
