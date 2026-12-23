@@ -1,7 +1,7 @@
 /* ————————————————————————————————————————————————
    Flip Radar — Grotesk, flat, tipografico.
    Nessun bordo, nessuna ombra, nessun riquadro.
-   Un solo accento: rosa pieno.
+   Un solo accento: viola #bf7dff.
 ———————————————————————————————————————————————— */
 
 :root {
@@ -10,9 +10,9 @@
   --surface-2: #e1e1da;
   --text: #141412;
   --muted: #6c6c63;
-  --accent: #d81b76;
-  --accent-bright: #e8227e;
-  --accent-ink: #ffffff;
+  --accent: #7c3aed;
+  --accent-bright: #bf7dff;
+  --accent-ink: #0f0f0e;
   --profit: #198038;
   --warn: #b35c00;
   --danger: #d1242f;
@@ -33,9 +33,9 @@
   --surface-2: #20201d;
   --text: #f2f2ee;
   --muted: #8a8a80;
-  --accent: #ff5ca8;
-  --accent-bright: #ff2e93;
-  --accent-ink: #ffffff;
+  --accent: #bf7dff;
+  --accent-bright: #bf7dff;
+  --accent-ink: #0f0f0e;
   --profit: #4ade80;
   --warn: #fbbf24;
   --danger: #ff6b6b;

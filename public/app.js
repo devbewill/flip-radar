@@ -138,7 +138,7 @@ function renderLadder(opp) {
   return `
     <div class="ladder-wrap">
       <div class="ladder-header">
-        <span>Order Book live (${opp.totalListings} listini · ${opp.totalQty} unità) — rosa = lotto da comprare · dopo il GAP = muro mercato</span>
+        <span>Order Book live (${opp.totalListings} listini · ${opp.totalQty} unità) — viola = lotto da comprare · dopo il GAP = muro mercato</span>
         <span>Mediana: <strong>${formatCopper(opp.recentMedian)}</strong> · Soglia TSM: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong></span>
       </div>
       <div class="ladder">${parts.join('')}</div>

@@ -133,7 +133,7 @@ Ispirata alle formule di sniping di **TradeSkillMaster (TSM)** (`min(0.5 * dbmar
 
 ## 6. Funzionalità della Dashboard UI
 
-- **Price Ladder visivo:** mostra in fila i livelli reali del book — in rosa i listini da comprare (`COMPRA`), il divisore **`▲ GAP +XX% ▲`** e poi il **MURO X** con la mediana storica di fianco.
+- **Price Ladder visivo:** mostra in fila i livelli reali del book — in viola (`#bf7dff`) i listini da comprare (`COMPRA`), il divisore **`▲ GAP +XX% ▲`** e poi il **MURO X** con la mediana storica di fianco.
 - **Filtri istantanei (client-side):** tab `Tutti` / `🎯 Solo Snipe` / `⚡ Snipe + Reset`, ricerca per nome o ID, `Budget max (g)`, `Profitto min (g)`, ordinamento (`Score`, `Gap %`, `Profitto`, `ROI %`, `Costo`), toggle `Escludi Ricette / Equip BoE`.
 - **Workflow rapido in gioco:**
   - `📋 Copia nome per AH`: copia il nome esatto negli appunti per incollarlo subito nella Casa d'Aste.
