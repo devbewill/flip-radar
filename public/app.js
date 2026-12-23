@@ -460,9 +460,32 @@ btnResetDone.addEventListener('click', () => {
 });
 
 btnScan.addEventListener('click', async () => {
+  if (appState?.mode === 'cloudflare') {
+    appState.scanning = true;
+    appState.progress = { phase: 'start', message: 'Scansione live su Cloudflare Workers…' };
+    renderAll();
+    updateTimers();
+  }
   try {
-    await fetch('/api/scan?force=1', { method: 'POST' });
+    const res = await fetch('/api/scan?force=1', { method: 'POST' });
+    const data = await res.json();
+    if (data && data.mode === 'cloudflare') {
+      appState = data;
+      renderAll();
+      updateTimers();
+      if (data.freshSnipesCount > 0) {
+        playSnipePing();
+        showToast(`🎯 ${data.freshSnipesCount} nuovi TSM Snipe rilevati!`);
+      } else if (!data.error) {
+        showToast('Scansione completata');
+      }
+    }
   } catch {
+    if (appState?.mode === 'cloudflare') {
+      appState.scanning = false;
+      appState.progress = null;
+      renderAll();
+    }
     showToast('Errore avvio scansione');
   }
 });
@@ -493,7 +516,12 @@ ignoreListEl.addEventListener('click', async (e) => {
   if (!btn) return;
   const id = btn.dataset.unignoreId;
   try {
-    await fetch(`/api/ignore/${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/ignore/${id}`, { method: 'DELETE' });
+    const data = await res.json().catch(() => null);
+    if (data?.mode === 'cloudflare') {
+      appState = data;
+      renderAll();
+    }
     showToast(`Rimosso #${id} dalla Ignore List`);
   } catch {
     showToast('Errore rimozione Ignore List');
@@ -518,11 +546,16 @@ cardsRoot.addEventListener('click', async (e) => {
     const itemId = Number(ignoreBtn.dataset.ignoreId);
     const name = ignoreBtn.dataset.ignoreName;
     try {
-      await fetch('/api/ignore', {
+      const res = await fetch('/api/ignore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ itemId, name }),
       });
+      const data = await res.json().catch(() => null);
+      if (data?.mode === 'cloudflare') {
+        appState = data;
+        renderAll();
+      }
       showToast(`Ignorato per sempre: ${name}`);
     } catch {
       showToast('Errore salvataggio Ignore List');
@@ -546,8 +579,52 @@ cardsRoot.addEventListener('click', async (e) => {
   }
 });
 
-// ——— Connessione SSE tempo reale ———
-function connectStream() {
+// ——— Connessione Live: SSE in locale, polling leggero su Cloudflare KV ———
+async function pollCloudflareState() {
+  if (appState?.scanning) return;
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (!res.ok) {
+      dotEl.className = 'live-dot offline';
+      return;
+    }
+    const next = await res.json();
+    const prevSnap = appState?.scan?.scannedAt;
+    const prevStrictIds = new Set(
+      (appState?.scan?.opportunities || []).filter((o) => o.tier === 'STRICT').map((o) => o.itemId)
+    );
+    appState = next;
+    renderAll();
+    updateTimers();
+
+    if (prevSnap && next.scan?.scannedAt && next.scan.scannedAt !== prevSnap) {
+      const newStrict = (next.scan.opportunities || []).filter(
+        (o) => o.tier === 'STRICT' && !prevStrictIds.has(o.itemId)
+      );
+      if (newStrict.length > 0) {
+        playSnipePing();
+        showToast(`🎯 ${newStrict.length} nuovi TSM Snipe rilevati!`);
+      }
+    }
+  } catch {
+    dotEl.className = 'live-dot offline';
+  }
+}
+
+async function initConnection() {
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (res.ok) {
+      appState = await res.json();
+      renderAll();
+      updateTimers();
+      if (appState.mode === 'cloudflare') {
+        setInterval(pollCloudflareState, appState.pollIntervalMs || 30_000);
+        return;
+      }
+    }
+  } catch {}
+
   const es = new EventSource('/api/stream');
 
   es.addEventListener('open', () => {
@@ -605,5 +682,5 @@ function connectStream() {
   };
 }
 
-connectStream();
+initConnection();
 setInterval(updateTimers, 1000);

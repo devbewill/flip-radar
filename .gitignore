@@ -1,4 +1,5 @@
 node_modules/
 .undermine-key
 .cache/
+.wrangler/
 .DS_Store

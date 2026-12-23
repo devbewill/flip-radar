@@ -142,12 +142,21 @@ Ispirata alle formule di sniping di **TradeSkillMaster (TSM)** (`min(0.5 * dbmar
 
 ---
 
-## 7. Avvio e configurazione
+## 7. Avvio locale e Deploy su Cloudflare Workers (Free Plan)
 
+### In locale (Node.js ≥ 22)
 ```bash
 npm start
 ```
 Apri **`http://127.0.0.1:4322`**.
+
+### Deploy su Cloudflare Workers (100% gratuito, Cron 24/7 + KV)
+Il progetto include `worker.mjs` + `wrangler.jsonc` per girare direttamente su **Cloudflare Workers Free** (Static Assets + Workers KV + Cron Trigger `*/2 * * * *` con check `ETag` e zero scritture KV su `304`):
+```bash
+npx wrangler login
+npx wrangler secret put UNDERMINE_API_KEY
+npm run cf:deploy
+```
 
 ### Configurazione API Key Undermine (in ordine di priorità)
 1. Variabile d'ambiente `UNDERMINE_API_KEY`

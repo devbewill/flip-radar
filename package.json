@@ -6,7 +6,9 @@
   "description": "Real-time WoW Classic Forever Auction House Snipe & Flip Dashboard (Undermine Exchange + Wowhead)",
   "scripts": {
     "start": "node server.mjs",
-    "dev": "node --watch server.mjs"
+    "dev": "node --watch server.mjs",
+    "cf:dev": "npx wrangler dev",
+    "cf:deploy": "npx wrangler deploy"
   },
   "engines": {
     "node": ">=22.0.0"

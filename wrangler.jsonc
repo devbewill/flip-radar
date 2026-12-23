@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
+  "name": "flip-radar",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "FLIP_KV",
+      "id": "4d563550bff24a4c84ef48b1e2e5c47f"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  },
+  "vars": {
+    "FLIP_REGION": "euf",
+    "FLIP_REALM": "pve-alliance",
+    "FLIP_INSPECT_LIMIT": "32"
+  }
+}
