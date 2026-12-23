@@ -1,6 +1,6 @@
 // ——— Stato UI ———
 let appState = null;
-let activeArch = 'ALL';
+let activeTier = 'STRICT'; // Default: SOLO veri affari TSM Sniper!
 let soundEnabled = false;
 
 const DONE_STORAGE_KEY = 'flip-radar-done-v1';
@@ -66,7 +66,7 @@ function showToast(msg) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     el.hidden = true;
-  }, 2200);
+  }, 2400);
 }
 
 function playSnipePing() {
@@ -103,6 +103,8 @@ const cardsRoot = document.getElementById('cards-root');
 const alertsStrip = document.getElementById('alerts-strip');
 const alertsList = document.getElementById('alerts-list');
 const scanDurationEl = document.getElementById('scan-duration');
+const ignoreDrawer = document.getElementById('ignore-drawer');
+const ignoreListEl = document.getElementById('ignore-list');
 
 const fSearch = document.getElementById('f-search');
 const fMaxCost = document.getElementById('f-max-cost');
@@ -112,7 +114,7 @@ const fLiquidOnly = document.getElementById('f-liquid-only');
 const fHideDone = document.getElementById('f-hide-done');
 const btnResetDone = document.getElementById('btn-reset-done');
 
-// ——— Render card singola ———
+// ——— Render Price Ladder ———
 function renderLadder(opp) {
   const auctions = opp.auctions || [];
   const cut = opp.buyCutoffIndex ?? 0;
@@ -137,7 +139,7 @@ function renderLadder(opp) {
     <div class="ladder-wrap">
       <div class="ladder-header">
         <span>Order Book live (${opp.totalListings} listini · ${opp.totalQty} unità) — rosa = lotto da comprare · dopo il GAP = muro mercato</span>
-        <span>Mediana recente: <strong>${formatCopper(opp.recentMedian)}</strong></span>
+        <span>Mediana: <strong>${formatCopper(opp.recentMedian)}</strong> · Soglia TSM: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong></span>
       </div>
       <div class="ladder">${parts.join('')}</div>
     </div>
@@ -152,21 +154,34 @@ function isMarkedDone(opp) {
 function renderCard(opp) {
   const q = Math.min(Math.max(opp.quality ?? 0, 0), 5);
   const done = isMarkedDone(opp);
-  const fallbackIcon = `https://wow.zamimg.com/images/wow/icons/large/inv_misc_questionmark.jpg`;
+  const fallbackIcon = 'https://wow.zamimg.com/images/wow/icons/large/inv_misc_questionmark.jpg';
   const iconTag = opp.icon
     ? `<img class="item-icon" src="${escapeHtml(opp.icon)}" alt="" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${fallbackIcon}'}else{this.style.visibility='hidden'}" />`
     : `<img class="item-icon" src="${fallbackIcon}" alt="" loading="lazy" />`;
 
-  const archPrefix = opp.archetype === 'SNIPE' ? '🎯 ' : opp.archetype === 'RESET' ? '⚡ ' : '📉 ';
+  const archPrefix = opp.tier === 'STRICT' ? '🎯 ' : opp.tier === 'BALANCED' ? '⚡ ' : '✕ ';
   const newBadge = opp.isNew
     ? `<span class="badge badge-new">NUOVO</span>`
     : opp.priceDropped
       ? `<span class="badge badge-new">RIBASSO −${formatCopper(opp.prevMinBuyout - opp.minBuyout)}</span>`
       : '';
 
+  const ilvlBadge = opp.itemLevel
+    ? `<span class="badge badge-cat">ilvl ${opp.itemLevel}${opp.reqLevel ? ` · lv ${opp.reqLevel}` : ''}</span>`
+    : '';
+
   const reasonsHtml = (opp.reasons || [])
     .map((r) => `<p class="reason">• ${escapeHtml(r)}</p>`)
     .join('');
+
+  const failuresHtml =
+    opp.tier !== 'STRICT' && (opp.strictFailures || []).length > 0
+      ? `<div class="reject-box">
+          <strong>Perché non passa TSM Sniper rigoroso:</strong>
+          ${opp.strictFailures.map((f) => `<p class="reject-reason">✕ ${escapeHtml(f)}</p>`).join('')}
+        </div>`
+      : '';
+
   const warningsHtml = (opp.warnings || [])
     .map((w) => `<p class="warning">⚠ ${escapeHtml(w)}</p>`)
     .join('');
@@ -183,12 +198,13 @@ function renderCard(opp) {
             <span class="badge badge-${opp.archetype}">${archPrefix}${escapeHtml(opp.archetypeLabel)}</span>
             ${newBadge}
             <span class="badge badge-cat liq-${opp.liquidityTier}">${escapeHtml(opp.categoryLabel)}</span>
+            ${ilvlBadge}
           </div>
           <div class="item-sub">
-            ID #${opp.itemId} · Quota sottocosto: ${opp.undercutSharePct}% del book · Sconto vs mediana: −${opp.medianDiscountPct}%
+            ID #${opp.itemId} · Prezzo al <strong>${opp.tsmBuyPctOfAnchor}%</strong> della doppia ancora · Quota book: ${opp.undercutSharePct}%
           </div>
         </div>
-        <div class="score-box" title="Breakdown Score 0-100: Anomalia Book /35, Conferma Mediana /20, Profitto&ROI /25, Liquidità /20">
+        <div class="score-box" title="Score 0-100: Anomalia Book /35, Conferma Mediana /20, Profitto&ROI /25, Liquidità /20">
           <div class="score-num">${opp.score}<small>/100</small></div>
           <div class="score-bars">
             <span>Gap ${sb.anomaly}/35</span>
@@ -231,6 +247,7 @@ function renderCard(opp) {
 
       <div class="evidence">
         ${reasonsHtml}
+        ${failuresHtml}
         ${warningsHtml}
       </div>
 
@@ -239,7 +256,10 @@ function renderCard(opp) {
           📋 Copia nome per AH
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-toggle-done="${opp.itemId}" data-price="${opp.minBuyout}">
-          ${done ? '↩ Ripristina' : '✓ Segna come preso'}
+          ${done ? '↩ Ripristina' : '✓ Preso'}
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-ignore-id="${opp.itemId}" data-ignore-name="${escapeHtml(opp.name)}" title="Aggiungi alla Ignore List permanente stile TSM">
+          🚫 Ignora
         </button>
         <a class="btn btn-ghost btn-sm" href="${escapeHtml(opp.wowheadUrl)}" target="_blank" rel="noopener">
           Wowhead ↗
@@ -252,21 +272,40 @@ function renderCard(opp) {
   `;
 }
 
+function renderIgnoreList() {
+  const ignored = appState?.ignored || [];
+  document.getElementById('count-ignored').textContent = String(ignored.length);
+  if (ignored.length === 0) {
+    ignoreDrawer.hidden = true;
+    return;
+  }
+  ignoreDrawer.hidden = false;
+  ignoreListEl.innerHTML = ignored
+    .map(
+      (it) =>
+        `<span class="ignore-pill">
+          ${escapeHtml(it.name)} <small>#${it.id}</small>
+          <button type="button" data-unignore-id="${it.id}" title="Rimuovi dalla Ignore List">✕</button>
+        </span>`
+    )
+    .join('');
+}
+
 // ——— Render intero stato ———
 function renderAll() {
   if (!appState) return;
   const scan = appState.scan;
 
   realmBadge.textContent = `${appState.region?.toUpperCase() || 'EUF'} · ${appState.realm || 'pve-alliance'}`;
+  renderIgnoreList();
 
-  // Progress & scanning status
   btnScan.disabled = Boolean(appState.scanning);
   btnScan.textContent = appState.scanning ? '… Scansione' : '↻ Scansiona ora';
   dotEl.className = appState.scanning ? 'live-dot scanning' : 'live-dot connected';
 
   if (appState.scanning && appState.progress) {
     progressWrap.hidden = false;
-    progressLabel.textContent = appState.progress.message || 'Scansione in corso…';
+    progressLabel.textContent = appState.progress.message || 'Scansione TSM in corso…';
     if (appState.progress.total > 0) {
       const pct = Math.max(8, Math.round((appState.progress.done / appState.progress.total) * 100));
       progressBar.style.width = `${pct}%`;
@@ -277,7 +316,6 @@ function renderAll() {
     progressWrap.hidden = true;
   }
 
-  // Error banner
   if (appState.lastError) {
     errorBanner.hidden = false;
     errorBanner.textContent = `⚠ Errore ultima scansione: ${appState.lastError}`;
@@ -285,7 +323,6 @@ function renderAll() {
     errorBanner.hidden = true;
   }
 
-  // History strip
   const hist = appState.history || [];
   if (hist.length > 0) {
     alertsStrip.hidden = false;
@@ -301,31 +338,31 @@ function renderAll() {
   }
 
   if (!scan || !Array.isArray(scan.opportunities)) {
-    cardsRoot.innerHTML = `<div class="empty-state">Prima scansione live in corso… attendi qualche secondo.</div>`;
+    cardsRoot.innerHTML = `<div class="empty-state">Prima scansione TSM live in corso… attendi qualche secondo.</div>`;
     return;
   }
 
   const all = scan.opportunities;
+  const strictItems = all.filter((o) => o.tier === 'STRICT');
+  const balancedItems = all.filter((o) => o.tier === 'STRICT' || o.tier === 'BALANCED');
+  const rejectedItems = all.filter((o) => o.tier === 'REJECTED');
 
-  // KPI
-  const snipes = all.filter((o) => o.archetype === 'SNIPE');
-  const resets = all.filter((o) => o.archetype === 'RESET');
-  const bestProfit = [...all].sort((a, b) => b.netProfitBatch - a.netProfitBatch)[0];
+  const bestStrict = [...strictItems].sort((a, b) => b.netProfitBatch - a.netProfitBatch)[0];
 
-  document.getElementById('kpi-snipes').textContent = String(snipes.length);
-  document.getElementById('kpi-resets').textContent = String(resets.length);
-  document.getElementById('kpi-top-profit').textContent = bestProfit
-    ? `+${formatCopper(bestProfit.netProfitBatch)}`
+  document.getElementById('kpi-snipes').textContent = String(strictItems.length);
+  document.getElementById('kpi-resets').textContent = String(balancedItems.length - strictItems.length);
+  document.getElementById('kpi-top-profit').textContent = bestStrict
+    ? `+${formatCopper(bestStrict.netProfitBatch)}`
     : '—';
-  document.getElementById('kpi-top-name').textContent = bestProfit
-    ? `${bestProfit.name} (+${bestProfit.roiPct}% ROI)`
-    : 'Dopo 5% AH cut';
-  document.getElementById('kpi-books').textContent = String(scan.stats?.inspectedBooks ?? all.length);
+  document.getElementById('kpi-top-name').textContent = bestStrict
+    ? `${bestStrict.name} (+${bestStrict.roiPct}% ROI)`
+    : 'In attesa di un vero affare TSM';
+  document.getElementById('kpi-books').textContent = `${scan.stats?.inspectedBooks ?? all.length} / ${rejectedItems.length} scart.`;
   document.getElementById('kpi-realm-total').textContent = `su ${(scan.stats?.totalInRealm ?? 0).toLocaleString('it-IT')} oggetti in asta`;
 
-  document.getElementById('count-all').textContent = String(all.length);
-  document.getElementById('count-snipe').textContent = String(snipes.length);
-  document.getElementById('count-sr').textContent = String(snipes.length + resets.length);
+  document.getElementById('count-strict').textContent = String(strictItems.length);
+  document.getElementById('count-balanced').textContent = String(balancedItems.length);
+  document.getElementById('count-rejected').textContent = String(rejectedItems.length);
 
   const doneCount = all.filter(isMarkedDone).length;
   document.getElementById('count-done').textContent = String(doneCount);
@@ -335,40 +372,56 @@ function renderAll() {
     ? `Ultima scansione: ${(scan.durationMs / 1000).toFixed(1)}s`
     : '';
 
-  // Applica filtri
   const q = fSearch.value.trim().toLowerCase();
   const maxCostGold = Number(fMaxCost.value);
   const minProfitGold = Number(fMinProfit.value);
   const liquidOnly = fLiquidOnly.checked;
   const hideDone = fHideDone.checked;
 
-  let filtered = all.filter((o) => {
-    if (activeArch === 'SNIPE' && o.archetype !== 'SNIPE') return false;
-    if (activeArch === 'SNIPE_RESET' && o.archetype === 'UNDER_MEDIAN') return false;
+  let basePool =
+    activeTier === 'STRICT'
+      ? strictItems
+      : activeTier === 'BALANCED'
+        ? balancedItems
+        : rejectedItems;
+
+  let filtered = basePool.filter((o) => {
     if (q && !o.name.toLowerCase().includes(q) && !String(o.itemId).includes(q)) return false;
     if (maxCostGold > 0 && o.buyCost > maxCostGold * 10000) return false;
     if (minProfitGold > 0 && o.netProfitBatch < minProfitGold * 10000) return false;
-    if (liquidOnly && (o.category === 'recipe' || o.category === 'equipment')) return false;
+    if (liquidOnly && o.liquidityTier !== 'high') return false;
     if (hideDone && isMarkedDone(o)) return false;
     return true;
   });
 
-  // Ordinamento
   const sortBy = fSort.value;
   filtered = [...filtered].sort((a, b) => {
     if (sortBy === 'gap') return b.stepJumpPct - a.stepJumpPct;
     if (sortBy === 'profit') return b.netProfitBatch - a.netProfitBatch;
     if (sortBy === 'roi') return b.roiPct - a.roiPct;
     if (sortBy === 'cost') return a.buyCost - b.buyCost;
-    // default 'score'
-    const rank = { SNIPE: 3, RESET: 2, UNDER_MEDIAN: 1 };
-    if (rank[b.archetype] !== rank[a.archetype]) return rank[b.archetype] - rank[a.archetype];
+    const rank = { STRICT: 3, BALANCED: 2, REJECTED: 1 };
+    if (rank[b.tier] !== rank[a.tier]) return rank[b.tier] - rank[a.tier];
     if (b.score !== a.score) return b.score - a.score;
     return b.netProfitBatch - a.netProfitBatch;
   });
 
   if (filtered.length === 0) {
-    cardsRoot.innerHTML = `<div class="empty-state">Nessun oggetto corrisponde ai filtri attuali. Prova ad allargare budget, profitto minimo o tab archetipo.</div>`;
+    if (activeTier === 'STRICT' && strictItems.length === 0) {
+      cardsRoot.innerHTML = `
+        <div class="empty-state empty-radar">
+          <div class="empty-icon">🎯</div>
+          <strong>Nessun vero TSM Snipe in questo snapshot</strong>
+          <p>
+            Il radar ha verificato <strong>${scan.stats?.inspectedBooks ?? 0} order book</strong> su
+            <strong>${(scan.stats?.totalInRealm ?? 0).toLocaleString('it-IT')} oggetti</strong> e ha bloccato
+            tutte le trappole e gli affari mediocri — esattamente come deve fare uno sniper TSM.<br />
+            Attiva <strong>🔔 Suono ON</strong> in alto: appena arriva un nuovo snapshot AH con un errore di prezzo reale, verrai avvisato subito.
+          </p>
+        </div>`;
+    } else {
+      cardsRoot.innerHTML = `<div class="empty-state">Nessun oggetto corrisponde ai filtri attuali.</div>`;
+    }
     return;
   }
 
@@ -389,7 +442,7 @@ document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
     tab.classList.add('active');
-    activeArch = tab.dataset.arch;
+    activeTier = tab.dataset.tier;
     renderAll();
   });
 });
@@ -409,7 +462,7 @@ btnResetDone.addEventListener('click', () => {
 btnScan.addEventListener('click', async () => {
   try {
     await fetch('/api/scan?force=1', { method: 'POST' });
-  } catch (err) {
+  } catch {
     showToast('Errore avvio scansione');
   }
 });
@@ -435,6 +488,18 @@ try {
   if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
 } catch {}
 
+ignoreListEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-unignore-id]');
+  if (!btn) return;
+  const id = btn.dataset.unignoreId;
+  try {
+    await fetch(`/api/ignore/${id}`, { method: 'DELETE' });
+    showToast(`Rimosso #${id} dalla Ignore List`);
+  } catch {
+    showToast('Errore rimozione Ignore List');
+  }
+});
+
 cardsRoot.addEventListener('click', async (e) => {
   const copyBtn = e.target.closest('[data-copy]');
   if (copyBtn) {
@@ -444,6 +509,23 @@ cardsRoot.addEventListener('click', async (e) => {
       showToast(`Copiato: ${name}`);
     } catch {
       showToast('Copia non riuscita');
+    }
+    return;
+  }
+
+  const ignoreBtn = e.target.closest('[data-ignore-id]');
+  if (ignoreBtn) {
+    const itemId = Number(ignoreBtn.dataset.ignoreId);
+    const name = ignoreBtn.dataset.ignoreName;
+    try {
+      await fetch('/api/ignore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId, name }),
+      });
+      showToast(`Ignorato per sempre: ${name}`);
+    } catch {
+      showToast('Errore salvataggio Ignore List');
     }
     return;
   }
@@ -504,7 +586,7 @@ function connectStream() {
     updateTimers();
     if (next.freshSnipesCount > 0) {
       playSnipePing();
-      showToast(`🎯 ${next.freshSnipesCount} nuovi Snipe rilevati!`);
+      showToast(`🎯 ${next.freshSnipesCount} nuovi TSM Snipe rilevati!`);
     }
   });
 

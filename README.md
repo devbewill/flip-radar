@@ -91,62 +91,31 @@ L'Auction House di Blizzard pubblica uno snapshot periodico letto da Undermine E
 
 ---
 
-## 4. Logica di rilevamento ("Order-Book Gap & Snipe")
+## 4. Logica TSM Sniper (7 cancelli anti-rumore & anti-trappole)
 
-L'obiettivo è riconoscere il **flip reale** (*tutti vendono al prezzo `X`, qualcuno ha postato pochi pezzi molto più in basso*) ed evitare i falsi positivi di un semplice confronto con la mediana (es. decine di venditori che stanno già ribassando tutti insieme).
+Ispirata alle formule di sniping di **TradeSkillMaster (TSM)** (`min(0.5 * dbmarket, 0.4 * dbregionmarketavg)`, filtri qualità/ilvl, ignore list e gestione rischio anti-crash), adattata agli Order Book reali di Undermine Exchange.
 
-### Fase 1 — Pre-selezione a 4 pool (`preselectCandidates`)
-Su tutti i ~8.000 item di `items.json` vengono filtrati solo gli oggetti con:
-- `price > 0`, `quantity ≥ 3` (evita item con un solo venditore),
-- `recentMedian ≥ 50s` (`FLIP_MIN_STD`), sconto `≥ 15%` (`FLIP_MIN_MARGIN`),
-- `price ≥ 3%` della mediana (scarta rumore/errori estremi),
-- profitto unitario stimato `≥ 10s` (`FLIP_MIN_PROFIT`).
+**Principio base:** *meglio 0 risultati che 40 falsi affari*. La vista di default (**🎯 TSM Sniper**) mostra **solo** gli oggetti che superano tutti i cancelli rigidi:
 
-I migliori **50 candidati** (`FLIP_INSPECT_LIMIT`) da ispezionare su `now.json` vengono selezionati combinando **4 pool**:
-1. **Pool A (36%):** profitto assoluto × `log10(quantità)` → cattura i grossi guadagni in oro.
-2. **Pool B (28%):** mercato ad alto volume (`qty ≥ 30`) per sconto × `log10(qty)` → cattura consumabili, erbe e materiali liquidi.
-3. **Pool C (22%):** buona liquidità (`qty ≥ 10`) per sconto %.
-4. **Pool D (residuo):** anomalie pure per sconto % massimo su qualunque item con `qty ≥ 3`.
+1. **Zero spazzatura & Item Level (TSM Quality + ilvl filter):**
+   - Scarta sempre **grigi (`q0`)**, **BoP**, e **bianchi (`q1`) non materiali/consumabili** (in Classic erbe, minerali, pozioni e polveri sono bianchi, quindi i bianchi sono ammessi *solo* se classificati Materiale/Consumabile).
+   - Scarta **Equip BoE** con `ilvl < 40` (salvo Rari/Epici) per eliminare le trappole di basso livello invendibili.
+2. **Doppia Ancora Conservativa (stile TSM `min(Muro X, Mediana)`):**
+   - Il prezzo di acquisto deve stare **contemporaneamente** sotto entrambe le ancore:
+     - Materiali / Consumabili: `minBuyout ≤ 72%` di `min(wallPrice, recentMedian)` (**almeno −28%**).
+     - Equip BoE / Ricette / Altro: `minBuyout ≤ 62%` di `min(wallPrice, recentMedian)` (**almeno −38%**).
+3. **Scalino netto sull'Order Book:** salto netto `≥ 22%` (Materiali/Consumabili) o `≥ 30%` (Equip/Ricette) tra il lotto sottocosto e il muro successivo `X`.
+4. **Isolamento (Anti-Crash) + Solidità del Muro:** al massimo **1–2 venditori** sottocosto (`≤ 30%` delle unità del book) e muro reale dietro (`≥ 4` unità per liquidi, `≥ 2` listini per lenti).
+5. **Profitto netto minimo + ROI minimo (dopo il 5% AH cut):**
+   - Materiali / Consumabili: **≥ +5g** netti e **≥ +28% ROI**.
+   - Equip / Ricette / Altro: **≥ +25g** netti e **≥ +45% ROI**.
+6. **Target di rivendita prudente:** `safeExit = round(min(wallPrice, recentMedian) × 0.99)`.
+7. **Ignore List persistente (stile TSM):** bottone `🚫 Ignora` su ogni card salvato in `.cache/ignore-list.json` (`POST /api/ignore` / `DELETE /api/ignore/:id`).
 
-### Fase 2 — Analisi dell'Order Book reale (`analyzeOrderBook`)
-Per ogni candidato viene scaricato `now.json` (tutti i listini `prezzo × quantità` ordinati dal più basso al più alto).
-
-Il motore testa tutti i possibili punti di taglio `k = 1..6` (cioè comprare i primi `k` livelli di prezzo del book):
-- **`wallPrice` (Muro `X`):** prezzo del livello `auctions[k]`, subito dopo il lotto sottocosto.
-- **`safeExit` (Target di rivendita conservativo):**
-  ```text
-  safeExit = round(min(wallPrice, recentMedian) × 0.99)
-  ```
-  Non supera **mai** né il muro reale del book né la mediana storica (undercut dell'1% per vendere rapidamente).
-- **Verifica di profittabilità di ogni singolo livello:** tutti i livelli `0..k-1` devono avere `price < safeExit × 0.95` (non include mai unità in perdita nel lotto).
-- **Calcolo netto reale (dopo il 5% di cutoff Casa d'Aste):**
-  ```text
-  buyCost        = Σ (price_i × qty_i)   per i = 0..k-1
-  netProfitBatch = round(buyUnits × safeExit × 0.95) − buyCost
-  roiPct         = (netProfitBatch / buyCost) × 100
-  stepJumpPct    = (wallPrice − auctions[k-1].price) / wallPrice × 100
-  undercutShare  = buyUnits / totalQty
-  ```
-Tra i tagli validi sceglie quello che massimizza la nettezza dello scalino (`stepJumpPct`), l'isolamento (`1 − undercutShare`) e la solidità del muro (`wallUnits`). Se nessun taglio presenta uno scalino netto, valuta comunque il fallback rispetto a `recentMedian` (penalizzato nello score).
-
-### Fase 3 — Scoring trasparente (0–100 punti)
-Ogni card mostra il punteggio complessivo e il breakdown sui **4 pilastri**:
-
-| Pilastro | Max | Cosa premia |
-|---|---:|---|
-| **Anomalia Book (`Gap`)** | `35` | Ampiezza dello scalino (`stepJumpPct`), bassa frazione sottocosto (`undercutShare`), muro solido dietro (`wallUnits`). |
-| **Conferma Storica (`Med`)** | `20` | Il muro del book `wallPrice` è confermato dalla mediana storica `recentMedian` (evita muri artificialmente gonfiati). |
-| **Profitto & ROI (`€`)** | `25` | ROI netto del lotto (fino a 60%+) e guadagno assoluto in oro (scala logaritmica). |
-| **Liquidità (`Liq`)** | `20` | Quantità totale in asta, numero di listini e categoria (`Consumabile`/`Materiale` > `Altro` > `Ricetta`/`Equip BoE`). |
-
-### Fase 4 — Archetipi e motivazioni esplicite
-- **`🎯 Snipe puro`:** scalino `≥ 18%`, gap dal minimo `≥ 20%`, `≤ 35%` del book sottocosto, `1–3` listini da comprare, muro con `≥ 2` unità. *(Il caso "flip perfetto".)*
-- **`⚡ Reset leggero`:** scalino `≥ 10%`, `≤ 50%` del book sottocosto, `≤ 5` listini da comprare, muro con `≥ 2` unità.
-- **`📉 Sotto mediana`:** prezzo sotto mediana ma con book graduale/affollato (nessuno scalino netto; score cappato a 58 in fallback).
-
-Per ogni item il motore genera:
-- **Motivazioni (`reasons`):** numeri esatti del lotto da comprare, del muro `X`, del target conservativo e del guadagno netto.
-- **Avvisi (`warnings`):** segnala esplicitamente categorie a rotazione lenta (`Ricetta`, `Equip BoE`), muri più alti della mediana, quote sottocosto alte (`> 45%`), lotti grandi (`> 25` unità) o item recenti di WoW Forever non ancora su Wowhead Classic.
+### Le 3 viste della dashboard
+- **🎯 TSM Sniper (default):** solo i veri affari che superano tutti i 7 cancelli (spesso `0–4` per snapshot).
+- **⚡ Bilanciato:** soglie leggermente più aperte per piccoli reset di mercato.
+- **🔍 Scartati / Audit:** mostra i candidati scartati indicando esattamente **quali cancelli TSM hanno fallito**.
 
 ---
 

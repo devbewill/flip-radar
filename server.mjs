@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from 'node:fs';
-import { dirname, extname, resolve, join } from 'node:path';
+import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CONFIG, runLiveScan } from './lib/engine.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)));
 const PUBLIC_DIR = resolve(ROOT, 'public');
 const LAST_SCAN_FILE = resolve(ROOT, '.cache/last-scan.json');
+const IGNORE_FILE = resolve(ROOT, '.cache/ignore-list.json');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 4322);
@@ -21,8 +22,30 @@ const MIME = {
   '.png': 'image/png',
 };
 
-// ——— Stato in memoria + client SSE ———
 const clients = new Set();
+
+function loadJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJson(path, data) {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(data, null, 2));
+    renameSync(tmp, path);
+  } catch {
+    /* non fatale */
+  }
+}
+
+// Ignore List TSM persistente sul server: { [itemId]: { id, name, addedAt } }
+const ignoreMap = loadJson(IGNORE_FILE, {});
 
 const state = {
   config: { ...DEFAULT_CONFIG },
@@ -32,29 +55,9 @@ const state = {
   lastCheckedAt: null,
   nextCheckAt: null,
   lastError: null,
-  scan: loadLastScan(),
-  history: [], // ultime 15 rilevazioni di nuovi snipe
+  scan: loadJson(LAST_SCAN_FILE, null),
+  history: [],
 };
-
-function loadLastScan() {
-  if (!existsSync(LAST_SCAN_FILE)) return null;
-  try {
-    return JSON.parse(readFileSync(LAST_SCAN_FILE, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-function saveLastScan(scan) {
-  try {
-    mkdirSync(dirname(LAST_SCAN_FILE), { recursive: true });
-    const tmp = `${LAST_SCAN_FILE}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(scan, null, 2));
-    renameSync(tmp, LAST_SCAN_FILE);
-  } catch {
-    /* non fatale */
-  }
-}
 
 function broadcast(event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -67,7 +70,26 @@ function broadcast(event, data) {
   }
 }
 
+function ignoredSet() {
+  return new Set(Object.keys(ignoreMap).map(Number));
+}
+
 function publicState() {
+  const ignored = ignoredSet();
+  let scan = state.scan;
+  if (scan && Array.isArray(scan.opportunities)) {
+    const visible = scan.opportunities.filter((o) => !ignored.has(o.itemId));
+    scan = {
+      ...scan,
+      stats: {
+        ...scan.stats,
+        snipeCount: visible.filter((o) => o.tier === 'STRICT').length,
+        resetCount: visible.filter((o) => o.tier === 'BALANCED').length,
+        rejectedCount: visible.filter((o) => o.tier === 'REJECTED').length,
+      },
+      opportunities: visible,
+    };
+  }
   return {
     scanning: state.scanning,
     progress: state.progress,
@@ -77,7 +99,8 @@ function publicState() {
     pollIntervalMs: state.config.pollIntervalMs,
     region: state.config.region,
     realm: state.config.realm,
-    scan: state.scan,
+    ignored: Object.values(ignoreMap),
+    scan,
     history: state.history,
   };
 }
@@ -89,7 +112,10 @@ async function triggerScan({ force = false, reason = 'poll' } = {}) {
 
   state.scanning = true;
   state.lastError = null;
-  state.progress = { phase: 'start', message: force ? 'Avvio scansione manuale…' : 'Controllo nuovo snapshot AH…' };
+  state.progress = {
+    phase: 'start',
+    message: force ? 'Avvio scansione TSM manuale…' : 'Controllo nuovo snapshot AH…',
+  };
   broadcast('progress', { scanning: true, progress: state.progress });
 
   activeScanPromise = (async () => {
@@ -98,6 +124,7 @@ async function triggerScan({ force = false, reason = 'poll' } = {}) {
         config: state.config,
         etag: state.etag,
         force,
+        ignoredSet: ignoredSet(),
         onProgress: (p) => {
           state.progress = p;
           broadcast('progress', { scanning: true, progress: p });
@@ -121,20 +148,24 @@ async function triggerScan({ force = false, reason = 'poll' } = {}) {
         return { notModified: true };
       }
 
-      // Diff rispetto alla scansione precedente per marcare NUOVI snipe o ribassi
-      const prevMap = new Map((state.scan?.opportunities || []).map((o) => [o.itemId, o]));
-      const hadPrev = prevMap.size > 0;
+      const prevStrict = new Map(
+        (state.scan?.opportunities || [])
+          .filter((o) => o.tier === 'STRICT')
+          .map((o) => [o.itemId, o])
+      );
+      const hadPrev = Boolean(state.scan);
       const freshSnipes = [];
 
       for (const opp of result.opportunities) {
-        const prev = prevMap.get(opp.itemId);
+        if (opp.tier !== 'STRICT') continue;
+        const prev = prevStrict.get(opp.itemId);
         if (hadPrev && !prev) {
           opp.isNew = true;
-          if (opp.archetype === 'SNIPE') freshSnipes.push(opp);
+          freshSnipes.push(opp);
         } else if (prev && opp.minBuyout < prev.minBuyout) {
           opp.priceDropped = true;
           opp.prevMinBuyout = prev.minBuyout;
-          if (opp.archetype === 'SNIPE') freshSnipes.push(opp);
+          freshSnipes.push(opp);
         }
       }
 
@@ -155,10 +186,10 @@ async function triggerScan({ force = false, reason = 'poll' } = {}) {
 
       state.etag = result.etag;
       state.scan = result;
-      saveLastScan(result);
+      saveJson(LAST_SCAN_FILE, result);
 
       console.log(
-        `[${nowIso}] Scan OK in ${result.durationMs}ms · ${result.stats.foundCount} flip (${result.stats.snipeCount} SNIPE, ${result.stats.resetCount} RESET) · snapshot ${result.snapshotAt}`
+        `[${nowIso}] TSM Scan OK in ${result.durationMs}ms · STRICT=${result.stats.snipeCount} · BALANCED=${result.stats.resetCount} · scartati=${result.stats.rejectedCount} · snapshot ${result.snapshotAt}`
       );
       broadcast('scan_complete', {
         ...publicState(),
@@ -187,8 +218,6 @@ async function triggerScan({ force = false, reason = 'poll' } = {}) {
   return activeScanPromise;
 }
 
-// ——— HTTP Server ———
-
 function sendJson(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
@@ -198,11 +227,21 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
+async function readBody(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  if (chunks.length === 0) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return {};
+  }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
-  // API: Health
   if (req.method === 'GET' && pathname === '/api/health') {
     return sendJson(res, 200, {
       ok: true,
@@ -212,12 +251,10 @@ const server = createServer(async (req, res) => {
     });
   }
 
-  // API: Current state
   if (req.method === 'GET' && pathname === '/api/state') {
     return sendJson(res, 200, publicState());
   }
 
-  // API: Trigger manual live scan
   if (req.method === 'POST' && pathname === '/api/scan') {
     try {
       const force = url.searchParams.get('force') !== '0';
@@ -228,7 +265,31 @@ const server = createServer(async (req, res) => {
     }
   }
 
-  // API: Server-Sent Events stream
+  // API: TSM Ignore List (add / remove)
+  if (req.method === 'POST' && pathname === '/api/ignore') {
+    const body = await readBody(req);
+    const id = Number(body.itemId);
+    if (!id) return sendJson(res, 400, { error: 'itemId richiesto' });
+    ignoreMap[String(id)] = {
+      id,
+      name: String(body.name || `Item #${id}`),
+      addedAt: new Date().toISOString(),
+    };
+    saveJson(IGNORE_FILE, ignoreMap);
+    const next = publicState();
+    broadcast('state', next);
+    return sendJson(res, 200, next);
+  }
+
+  if (req.method === 'DELETE' && pathname.startsWith('/api/ignore/')) {
+    const id = pathname.slice('/api/ignore/'.length);
+    delete ignoreMap[id];
+    saveJson(IGNORE_FILE, ignoreMap);
+    const next = publicState();
+    broadcast('state', next);
+    return sendJson(res, 200, next);
+  }
+
   if (req.method === 'GET' && pathname === '/api/stream') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -254,7 +315,6 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // Static files in public/
   if (req.method === 'GET') {
     const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const filePath = resolve(PUBLIC_DIR, rel);
@@ -275,15 +335,13 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n⚡ Flip Radar attivo su http://${HOST}:${PORT}`);
+  console.log(`\n⚡ Flip Radar (TSM Sniper Engine) attivo su http://${HOST}:${PORT}`);
   console.log(
     `   Realm: ${state.config.region}/${state.config.realm} · Check ETag ogni ${Math.round(state.config.pollIntervalMs / 1000)}s · Book ispezionati: ${state.config.inspectLimit}\n`
   );
 
-  // Avvio immediato della prima scansione live
   triggerScan({ force: true, reason: 'startup' }).catch(() => {});
 
-  // Polling automatico con ETag (leggero: 304 finché Blizzard non aggiorna lo snapshot)
   setInterval(() => {
     triggerScan({ force: false, reason: 'poll' }).catch(() => {});
   }, state.config.pollIntervalMs);

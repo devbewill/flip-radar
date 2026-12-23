@@ -492,7 +492,8 @@ body {
   border-left: 4px solid var(--warn);
 }
 
-.card.arch-UNDER_MEDIAN {
+.card.arch-UNDER_MEDIAN,
+.card.arch-REJECTED {
   border-left: 4px solid var(--muted);
 }
 
@@ -557,7 +558,8 @@ body {
   border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
 }
 
-.badge-UNDER_MEDIAN {
+.badge-UNDER_MEDIAN,
+.badge-REJECTED {
   background: var(--surface-2);
   color: var(--muted);
 }
@@ -753,6 +755,97 @@ body {
   margin: 0;
   color: var(--warn);
   font-size: 0.8rem;
+}
+
+.reject-box {
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reject-box strong {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--danger);
+}
+
+.reject-reason {
+  margin: 0;
+  color: var(--text);
+}
+
+.ignore-drawer {
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.ignore-drawer summary {
+  cursor: pointer;
+}
+
+.ignore-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.ignore-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--text);
+}
+
+.ignore-pill small {
+  color: var(--muted);
+}
+
+.ignore-pill button {
+  background: none;
+  border: none;
+  color: var(--danger);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0 0.15rem;
+}
+
+.empty-radar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 3rem 1.5rem;
+}
+
+.empty-radar .empty-icon {
+  font-size: 2rem;
+}
+
+.empty-radar strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.empty-radar p {
+  margin: 0;
+  max-width: 58ch;
+  line-height: 1.6;
 }
 
 /* ——— Card Actions ——— */
