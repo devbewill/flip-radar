@@ -52,7 +52,7 @@
         <div class="kpi-card kpi-snipe">
           <span class="kpi-label">🎯 Live TSM Snipes</span>
           <strong class="kpi-value" id="kpi-snipes">—</strong>
-          <span class="kpi-sub">Pass all 7 strict gates</span>
+          <span class="kpi-sub">Pass all strict gates + measured liquidity</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">⚡ Near-Snipes / Resets</span>
@@ -74,7 +74,7 @@
       <!-- 7 TSM gates explainer -->
       <details class="logic-box">
         <summary>
-          <span>TSM Sniper Formula (7 Anti-Noise &amp; Anti-Trap Gates)</span>
+          <span>TSM Sniper Formula (Measured Liquidity + Anti-Trap Gates)</span>
           <span class="summary-hint">Show rules ▾</span>
         </summary>
         <div class="logic-grid">
@@ -87,25 +87,37 @@
             </p>
           </div>
           <div>
-            <h3>2. Dual TSM Anchor</h3>
+            <h3>2. Measured Liquidity (does it sell?)</h3>
             <p>
-              Like <code>min(DBMarket, DBRegion)</code> in TSM, checks both <strong>Wall X</strong> and
-              <strong>Recent Median</strong>: allows only <code>≤ 72%</code> for Trade Goods/Consumables and
-              <code>≤ 62%</code> for Gear/Recipes.
+              Not a name keyword: <strong>14-day Undermine daily history</strong> (days listed, quantity
+              absorbed without a price drop, price trend, freshness) plus our own cross-scan observations.
+              Score 0–100 with source shown on each card. <strong>Dead stock</strong> (10+ days listed,
+              0 units absorbed) and <strong>falling knife</strong> (price down ≥ 25%) are rejected.
+              Category is only a hint until history is fetched.
             </p>
           </div>
           <div>
-            <h3>3. Isolated Anomaly</h3>
+            <h3>3. Dual TSM Anchor</h3>
             <p>
-              Requires at most <strong>1–2 undercut listings</strong> (<code>≤ 30%</code> of the book), a sharp
-              gap <code>≥ 22–30%</code>, and a <strong>solid wall</strong> behind it (anti-crash guard).
+              Like <code>min(DBMarket, DBRegion)</code> in TSM: buyout must be <code>≤ 72%</code> of
+              <code>min(Wall X, Recent Median)</code> for measured-fast items and <code>≤ 62%</code>
+              for slow/unverified ones.
             </p>
           </div>
           <div>
-            <h3>4. Net Profit &amp; Ignore List</h3>
+            <h3>4. Isolated Anomaly &amp; Solid Wall</h3>
             <p>
-              Any deal above <strong>+50s net</strong> (after 5% AH cut) with <strong>≥ +28% ROI</strong> on
-              Trade Goods/Consumables or <strong>≥ +45% ROI</strong> on Gear/Recipes. Synced TSM <strong>Ignore List</strong> included.
+              Requires at most <strong>1–2 undercut listings</strong> (<code>≤ 30%</code> of the book) and a
+              sharp gap <code>≥ 22% / 30%</code>. The wall behind needs <strong>≥ 4 units</strong> (fast)
+              or <strong>≥ 2 units</strong> (slow) and <strong>≥ 2 listings in every lane</strong>.
+            </p>
+          </div>
+          <div>
+            <h3>5. Net Profit, Safe Exit &amp; Ignore List</h3>
+            <p>
+              Net profit above <strong>+50s</strong> (after 5% AH cut) with <strong>≥ +28% ROI</strong>
+              (fast) or <strong>≥ +45% ROI</strong> (slow), exit at <code>min(Wall, Median) × 0.99</code>.
+              Synced TSM <strong>Ignore List</strong> included.
             </p>
           </div>
         </div>
@@ -150,7 +162,7 @@
           </label>
           <label class="check">
             <input type="checkbox" id="f-liquid-only" />
-            <span>Trade Goods / Consumables only</span>
+            <span>Measured fast liquidity only</span>
           </label>
           <label class="check">
             <input type="checkbox" id="f-hide-done" checked />

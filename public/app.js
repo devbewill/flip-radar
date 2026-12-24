@@ -187,6 +187,14 @@ function renderCard(opp) {
     .join('');
 
   const sb = opp.scoreBreakdown || { anomaly: 0, confirmation: 0, profit: 0, liquidity: 0 };
+  const liqSourceLabel =
+    opp.liquiditySource === 'history'
+      ? '14d turnover data'
+      : opp.liquiditySource === 'observed'
+        ? 'live observations'
+        : 'category hint (unverified)';
+  const liqTierLabel =
+    opp.liquidityTier === 'high' ? 'fast' : opp.liquidityTier === 'medium' ? 'medium' : 'slow';
 
   return `
     <article class="card arch-${opp.archetype}${done ? ' is-done' : ''}" data-item-id="${opp.itemId}">
@@ -197,7 +205,7 @@ function renderCard(opp) {
             <span class="item-name q${q}">${escapeHtml(opp.name)}</span>
             <span class="badge badge-${opp.archetype}">${archPrefix}${escapeHtml(opp.archetypeLabel)}</span>
             ${newBadge}
-            <span class="badge badge-cat liq-${opp.liquidityTier}">${escapeHtml(opp.categoryLabel)}</span>
+            <span class="badge badge-cat liq-${opp.liquidityTier}" title="Measured liquidity: ${liqSourceLabel}">${escapeHtml(opp.categoryLabel)}</span>
             ${ilvlBadge}
           </div>
           <div class="item-sub">
@@ -240,6 +248,15 @@ function renderCard(opp) {
           <span class="metric-label">Net ROI</span>
           <span class="metric-val profit">+${opp.roiPct}%</span>
           <span class="metric-sub">on capital spent</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Liquidity ${liqTierLabel === 'fast' ? '🔥' : liqTierLabel === 'slow' ? '🐌' : '≈'}</span>
+          <span class="metric-val">${opp.liquidityScore ?? '—'}/100 <small>${liqTierLabel}</small></span>
+          <span class="metric-sub">${opp.liquiditySource === 'history'
+            ? `${opp.liquidityDaysSeen}/${opp.liquidityWindowDays} days listed · ${opp.absorbedPerDay}/day absorbed · trend ${opp.priceTrendPct}%`
+            : opp.liquiditySource === 'observed'
+              ? `${opp.liquidityDaysSeen}d observed · ${opp.absorbedPerDay}/day absorbed`
+              : 'category hint only — not measured yet'}</span>
         </div>
       </div>
 

@@ -2,7 +2,8 @@
  * worker.mjs — Cloudflare Worker (Free Plan friendly: KV + Static Assets + Cron 24/7).
  *
  * Rispetta i limiti Free Plan:
- *  - Max 50 subrequest esterne per invocazione: 1 items.json + max 32 now.json + max 12 Wowhead = ≤ 45
+ *  - Max 50 subrequest esterne per invocazione: 1 items.json + max 32 now.json
+ *    + max 10 Wowhead + max 4 daily.json (turnover 14 giorni) = <= 47
  *  - Zero scritture KV su 304 Not Modified (resta ampiamente sotto le 1.000 scritture KV/giorno)
  *  - Cron Trigger ogni 2 minuti per cogliere ogni nuovo snapshot Blizzard 24/7
  */
@@ -16,6 +17,7 @@ const KV_KEYS = {
   meta: 'meta_cache',
   ignore: 'ignore_list',
   history: 'snipe_history',
+  tracking: 'item_tracking', // { daily: dailyCache, obs: obsStore } in un'unica scrittura
 };
 
 function jsonResponse(obj, status = 200) {
@@ -88,16 +90,20 @@ async function performWorkerScan(env, { force = false } = {}) {
     throw new Error('UNDERMINE_API_KEY secret is not configured on this Worker.');
   }
 
-  const [prevScan, prevEtag, metaCache, ignoreMap, history] = await Promise.all([
+  const [prevScan, prevEtag, metaCache, ignoreMap, history, tracking] = await Promise.all([
     kvGetJson(env.FLIP_KV, KV_KEYS.scan, null),
     env.FLIP_KV.get(KV_KEYS.etag),
     kvGetJson(env.FLIP_KV, KV_KEYS.meta, {}),
     kvGetJson(env.FLIP_KV, KV_KEYS.ignore, {}),
     kvGetJson(env.FLIP_KV, KV_KEYS.history, []),
+    kvGetJson(env.FLIP_KV, KV_KEYS.tracking, { daily: {}, obs: {} }),
   ]);
 
+  const dailyCache = tracking?.daily && typeof tracking.daily === 'object' ? tracking.daily : {};
+  const obsStore = tracking?.obs && typeof tracking.obs === 'object' ? tracking.obs : {};
+
   const ignoredSet = new Set(Object.keys(ignoreMap).map(Number));
-  const inspectLimit = Number(env.FLIP_INSPECT_LIMIT || 32); // 1 + 32 + 12 = max 45 subrequests (< 50 Free cap)
+  const inspectLimit = Number(env.FLIP_INSPECT_LIMIT || 32); // 1 + 32 + 10 + 4 = max 47 subrequests (< 50 Free cap)
 
   const result = await runScanCore({
     apiKey,
@@ -111,7 +117,10 @@ async function performWorkerScan(env, { force = false } = {}) {
     force,
     ignoredSet,
     metaCache,
-    maxMetaFetches: 12,
+    dailyCache,
+    obsStore,
+    maxMetaFetches: 10,
+    maxHistoryFetches: 4,
   });
 
   if (result.notModified) {
@@ -166,6 +175,14 @@ async function performWorkerScan(env, { force = false } = {}) {
   }
   if (freshSnipes.length > 0) {
     writes.push(env.FLIP_KV.put(KV_KEYS.history, JSON.stringify(nextHistory.slice(0, 15))));
+  }
+  if (result.dailyCacheDirty || result.obsDirty) {
+    writes.push(
+      env.FLIP_KV.put(
+        KV_KEYS.tracking,
+        JSON.stringify({ daily: dailyCache, obs: obsStore })
+      )
+    );
   }
   await Promise.all(writes);
 
