@@ -8,7 +8,13 @@
  *  - Cron Trigger ogni 2 minuti per cogliere ogni nuovo snapshot Blizzard 24/7
  */
 
-import { DEFAULT_CONFIG, runScanCore } from './lib/core.mjs';
+import {
+  DEFAULT_CONFIG,
+  ENGINE_VERSION,
+  encodeAddonString,
+  formatAddonLua,
+  runScanCore,
+} from './lib/core.mjs';
 
 const CRON_INTERVAL_MS = 2 * 60 * 1000; // allineato a "*/2 * * * *"
 const KV_KEYS = {
@@ -201,6 +207,36 @@ export default {
     if (request.method === 'GET' && pathname === '/api/state') {
       const state = await buildPublicState(env);
       return jsonResponse(state);
+    }
+
+    if (request.method === 'GET' && (pathname === '/api/addon-targets' || pathname === '/api/addon-data.lua')) {
+      const [scan, ignoreMap] = await Promise.all([
+        kvGetJson(env.FLIP_KV, KV_KEYS.scan, null),
+        kvGetJson(env.FLIP_KV, KV_KEYS.ignore, {}),
+      ]);
+      const ignoredIds = new Set(Object.keys(ignoreMap).map(Number));
+      const targets = (scan?.addonTargets || []).filter((t) => !ignoredIds.has(t.id));
+      const payload = {
+        version: scan?.engineVersion || ENGINE_VERSION,
+        region: scan?.region || env.FLIP_REGION || DEFAULT_CONFIG.region,
+        realm: scan?.realm || env.FLIP_REALM || DEFAULT_CONFIG.realm,
+        generatedAt: scan?.scannedAt || new Date().toISOString(),
+        targets,
+      };
+      if (pathname === '/api/addon-data.lua') {
+        return new Response(formatAddonLua(payload), {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      return jsonResponse({
+        ...payload,
+        count: targets.length,
+        compact: encodeAddonString(payload),
+      });
     }
 
     if (request.method === 'POST' && pathname === '/api/scan') {

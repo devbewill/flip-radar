@@ -1,5 +1,5 @@
 // ——— UI State ———
-const UI_VERSION = '3.1.0';
+const UI_VERSION = '3.2.0';
 let appState = null;
 let activeTier = 'STRICT'; // Default: true TSM Snipes only
 let soundEnabled = false;
@@ -94,6 +94,7 @@ const realmBadge = document.getElementById('realm-badge');
 const snapshotAgeEl = document.getElementById('snapshot-age');
 const nextCheckEl = document.getElementById('next-check');
 const btnScan = document.getElementById('btn-scan');
+const btnExportAddon = document.getElementById('btn-export-addon');
 const btnSound = document.getElementById('btn-sound');
 const btnTheme = document.getElementById('btn-theme');
 const progressWrap = document.getElementById('progress-wrap');
@@ -557,6 +558,24 @@ btnSound.addEventListener('click', () => {
   btnSound.classList.toggle('active', soundEnabled);
   if (soundEnabled) playSnipePing();
 });
+
+if (btnExportAddon) {
+  btnExportAddon.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/addon-targets', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.compact || !data.count) {
+        showToast('No targets yet — run Scan now first');
+        return;
+      }
+      await navigator.clipboard.writeText(data.compact);
+      showToast(`Copied ${data.count} targets for FlipRadarSniper (paste in WoW!)`);
+    } catch {
+      showToast('Failed to copy in-game sniper list');
+    }
+  });
+}
 
 btnTheme.addEventListener('click', () => {
   const root = document.documentElement;

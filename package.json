@@ -8,6 +8,8 @@
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
     "test": "node --test tests/",
+    "sync:addon": "bash scripts/sync-addon.sh",
+    "install:addon": "bash scripts/install-addon-sync.sh",
     "cf:dev": "npx wrangler dev",
     "cf:deploy": "npx wrangler deploy"
   },

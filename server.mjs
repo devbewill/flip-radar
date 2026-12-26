@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from '
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CONFIG, runLiveScan } from './lib/engine.mjs';
+import { ENGINE_VERSION, encodeAddonString, formatAddonLua } from './lib/core.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)));
 const PUBLIC_DIR = resolve(ROOT, 'public');
@@ -253,6 +254,31 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'GET' && pathname === '/api/state') {
     return sendJson(res, 200, publicState());
+  }
+
+  if (req.method === 'GET' && (pathname === '/api/addon-targets' || pathname === '/api/addon-data.lua')) {
+    const ignored = ignoredSet();
+    const scan = state.scan;
+    const targets = (scan?.addonTargets || []).filter((t) => !ignored.has(t.id));
+    const payload = {
+      version: scan?.engineVersion || ENGINE_VERSION,
+      region: scan?.region || state.config.region,
+      realm: scan?.realm || state.config.realm,
+      generatedAt: scan?.scannedAt || new Date().toISOString(),
+      targets,
+    };
+    if (pathname === '/api/addon-data.lua') {
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(formatAddonLua(payload));
+    }
+    return sendJson(res, 200, {
+      ...payload,
+      count: targets.length,
+      compact: encodeAddonString(payload),
+    });
   }
 
   if (req.method === 'POST' && pathname === '/api/scan') {

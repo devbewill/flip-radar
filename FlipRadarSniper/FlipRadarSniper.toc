@@ -1,0 +1,12 @@
+## Interface: 16001, 16002
+## AllowLoadGameType: standard, camelot
+## Title: FlipRadar Sniper
+## Notes: Real-time batch-50 Auction House sniper powered by Flip Radar v3 thresholds. Manual 1-press buy only.
+## Author: devbewill
+## Version: 1.0.0
+## SavedVariables: FlipRadarSniperDB
+
+Data.lua
+Core.lua
+Scanner.lua
+UI.lua

@@ -7,8 +7,11 @@ import {
   VENDOR_SNIPE,
   analyzeOrderBook,
   applyLiquidity,
+  buildAddonTargets,
   computeLiquidity,
+  encodeAddonString,
   finalizeOpportunity,
+  formatAddonLua,
   normalizeDailyRows,
   parseTooltipDetails,
   parseVendorSell,
@@ -611,4 +614,31 @@ test('preselectCandidates: skips cached trash, low-ilvl BoEs, dead stock, and sp
   assert.equal(res.skippedKnownTrash, 4);
   assert.deepEqual(res.candidates.map((c) => c.itemId), [5]);
   assert.ok(typeof ENGINE_VERSION === 'string' && ENGINE_VERSION.length > 0);
+});
+
+test('buildAddonTargets, encodeAddonString, and formatAddonLua produce valid targets & FR1/Lua payloads', () => {
+  const realmItems = {
+    items: {
+      10: { item: 10, price: 80_000, quantity: 30, recentMedian: 100_000 }, // healthy liquid herb
+      11: { item: 11, price: 20_000, quantity: 5, recentMedian: 100_000 }, // gray trash -> excluded
+      12: { item: 12, price: 500_000, quantity: 8, recentMedian: 600_000 }, // expensive consumable
+    },
+  };
+  const metaCache = {
+    '10': { name: 'Black Lotus', quality: 1, category: 'trade', isBoP: false, vendorSell: 2500, metaVersion: 4 },
+    '11': { name: 'Trash Bone', quality: 0, category: 'other', isBoP: false, metaVersion: 4 },
+    '12': { name: 'Flask of "Titans"', quality: 1, category: 'consumable', isBoP: false, vendorSell: 5000, metaVersion: 4 },
+  };
+  const targets = buildAddonTargets(realmItems, { metaCache, maxTargets: 150, nowMs: NOW });
+  assert.equal(targets.length, 2);
+  assert.ok(!targets.some((t) => t.id === 11));
+  assert.ok(targets.every((t) => t.maxBuy > 0 && t.maxBuy < t.anchor));
+
+  const compact = encodeAddonString({ targets, region: 'euf', realm: 'pve-alliance', generatedAt: NOW });
+  assert.ok(compact.startsWith('FR1:'));
+  assert.ok(compact.includes(':euf/pve-alliance|'));
+
+  const lua = formatAddonLua({ targets, region: 'euf', realm: 'pve-alliance', generatedAt: NOW });
+  assert.ok(lua.includes('FlipRadarSniperData = {'));
+  assert.ok(lua.includes('Flask of \\"Titans\\"'));
 });
