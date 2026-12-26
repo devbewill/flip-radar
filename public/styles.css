@@ -607,6 +607,11 @@ body {
   color: var(--accent-ink);
 }
 
+.badge-VENDOR {
+  background: var(--profit);
+  color: #09140c;
+}
+
 .badge-RESET {
   background: var(--surface-2);
   color: var(--warn);
@@ -661,6 +666,10 @@ body {
   color: var(--accent);
 }
 
+.arch-VENDOR .score-num {
+  color: var(--profit);
+}
+
 .score-num small {
   font-size: 0.75rem;
   color: var(--muted);
@@ -683,7 +692,7 @@ body {
 /* ——— Metrics flat strip ——— */
 .metrics-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1rem;
   background: var(--surface);
   padding: 1rem 1.15rem;

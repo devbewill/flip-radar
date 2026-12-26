@@ -13,15 +13,16 @@ Zero external dependencies: **Node.js ≥ 22 native** locally and **Cloudflare W
 - **`server.mjs`** — Local Node.js HTTP + SSE server (`npm start` → `http://127.0.0.1:4322`).
 - **`public/`** — Flat borderless grotesk UI (`#bf7dff` accent), mobile-first, Order-Book Price Ladder, 1-click name copy, persistent Ignore List, optional Web Audio snipe ping, measured-liquidity metric on each card.
 
-## TSM Sniper Gates (Measured Liquidity + Anti-Trap)
+## Sniper Engine v3.0 (Hybrid TSM + PaxtionHouse + AHSniper + Order-Book)
 
-1. **No Trash & Item Level:** blocks gray (`q0`), BoP, non-material white (`q1`), and low-level BoE gear (`ilvl < 40`, unless Rare/Epic).
-2. **Measured Liquidity (does it sell?):** from Undermine `daily.json` 14-day history — days listed (`daysSeen/14`), units absorbed per day (quantity drops without a price crash), 14-day price trend, freshness — plus live observations accumulated across scans (`item_tracking` in KV / `.cache/item-tracking.json` locally). Score 0–100 and source (`history` / `observed` / `category` hint) are exposed per opportunity. **Dead stock** (≥10 days listed, 0 absorbed, avg qty ≥3) and **falling knife** (trend ≤ −25%) are rejected; a liquidity score below 20 is rejected. Until history is fetched, the category keyword is only a hint and is never treated as `high` (slow-lane thresholds apply).
-3. **Dual Conservative Anchor:** buyout must be `≤ 72%` of `min(Wall X, Recent Median)` for fast-liquidity items and `≤ 62%` for slow/unverified ones.
-4. **Sharp Order-Book Gap:** requires `≥ 22%` jump (fast) or `≥ 30%` jump (slow) to the next market wall `X`.
-5. **Isolation & Solid Wall (Anti-Crash):** max 1–2 undercut listings (`≤ 30%` of the book); wall behind needs `≥ 4` units (fast) / `≥ 2` units (slow) **and ≥ 2 listings in every lane**.
-6. **Net Profit & ROI (after 5% AH cut):** any deal above **`+50s` net profit** with `≥ +28% ROI` (fast) or `≥ +45% ROI` (slow).
-7. **Safe Relist Target:** `min(Wall X, Recent Median) × 0.99`.
+0. **Lane 0 — Risk-Free Vendor Snipe (`VENDOR`):** parses NPC `Sell Price` directly from Wowhead tooltips and sums every book tier below `vendorSell` (multi-tier `BVCompute` style). Any batch with **`≥ +25s` guaranteed vendor profit** passes `STRICT` immediately (0% AH cut, 0 deposit, `P(sell) = 1.0`).
+1. **No Trash & Item Level:** blocks gray (`q0`), BoP, non-material white (`q1`), and low-level BoE gear (`ilvl < 40`, unless Rare/Epic) on AH flips. Fat-finger misprints (`< 3%` of median, e.g. `100g → 1g`) are never dropped in preselection.
+2. **Measured Liquidity + Price-Bounce `ups`:** from Undermine `daily.json` 14-day history (days listed, absorption, 14-day price trend, freshness) + cross-scan live observations (`item_tracking` in KV / `.cache/item-tracking.json`), including **floor-price bounces (`ups`)** when `minBuyout` rises `> +2%` between scans. **Dead stock** and **falling knife** (`≤ −25%` trend) are rejected.
+3. **Triple Conservative Anchor:** `min(Wall X, Recent Median, 14d Weighted Median)` using a **7-day half-life exponential decay** (`w = 0.5^(age/7)`), with safe relist target at `Anchor × 0.99`.
+4. **TSM Price-Tiered Curve:** max buyout %, min ROI %, and min book gap scale continuously with anchor price and liquidity lane (`≤ 60%` fast / `≤ 45%` slow below 2g up to `≤ 82–84%` fast at 200g+, so big-ticket liquid flips like 200g consumables are never missed).
+5. **Wall Cluster Coherence & Isolation:** max 1–2 undercut listings (`≤ 30%` of the book), and the wall behind must have **≥ 2 listings clustered within `+30%` of wall X** (≥ 3 units fast / ≥ 2 units slow) so distant troll listings cannot fake a wall.
+6. **Deposit-Adjusted Profit Gate:** computes Classic 24h AH deposit (`30% × vendorSell × qty`), requires `netProfitBatch ≥ deposit24h` and `adjNetProfitBatch ≥ +50s` after expected relists (`1×` fast, `2×` medium, `3×` slow).
+7. **Expected Value Ranking (`EV`):** ranks opportunities by `EV = adjNetProfitBatch × P(sell)` so the highest-certainty, fastest gold always appears first.
 8. **Persistent TSM Ignore List:** synced via Cloudflare KV (`POST /api/ignore`, `DELETE /api/ignore/:id`).
 
 ## Running Locally & Deploying

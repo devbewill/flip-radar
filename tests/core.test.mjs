@@ -3,14 +3,20 @@ import assert from 'node:assert/strict';
 import {
   LIQUIDITY,
   TSM_GATES,
+  VENDOR_SNIPE,
   analyzeOrderBook,
   applyLiquidity,
   computeLiquidity,
   finalizeOpportunity,
   normalizeDailyRows,
+  parseTooltipDetails,
+  parseVendorSell,
   preselectCandidates,
   runScanCore,
   summarizeDailyHistory,
+  tsmMaxBuyPct,
+  tsmMinRoiPct,
+  tsmMinStepPct,
   updateObsStore,
 } from '../lib/core.mjs';
 
@@ -368,4 +374,200 @@ test('runScanCore: 304 Not Modified returns early with no writes flags', async (
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// ——— v3.0 Engine Tests ———
+
+test('parseVendorSell & parseTooltipDetails extract Wowhead Sell Price accurately', () => {
+  const html =
+    '<table><tr><td>Item Level <!--ilvl-->55</td></tr></table><div class="whtt-sellprice">Sell Price: <span class="moneygold">2</span> <span class="moneysilver">45</span> <span class="moneycopper">12</span></div>';
+  assert.equal(parseVendorSell(html), 24_512);
+  const details = parseTooltipDetails('Wicked Mithril Blade', html, 2);
+  assert.equal(details.vendorSell, 24_512);
+  assert.equal(details.itemLevel, 55);
+
+  assert.equal(parseVendorSell('Sell Price: 1g 50s 5c'), 15_005);
+  assert.equal(parseVendorSell('<div>No vendor value</div>'), null);
+});
+
+test('Lane 0 (VENDOR): multi-tier below-vendor snipe passes STRICT even on gray/low-ilvl item', () => {
+  const candidate = { itemId: 301, price: 10_000, qty: 3, recentMedian: 30_000 };
+  const now = {
+    auctions: [
+      { price: 10_000, quantity: 1 }, // 2g below vendor
+      { price: 20_000, quantity: 1 }, // 1g below vendor
+      { price: 35_000, quantity: 1 }, // above vendor
+    ],
+  };
+  const meta = baseMeta({
+    name: 'Vendor Trash Axe',
+    quality: 0,
+    category: 'equipment',
+    itemLevel: 20,
+    vendorSell: 30_000, // 3g NPC sell
+  });
+  const opp = analyzeOrderBook(candidate, now, meta, { region: 'euf', realm: 'pve-alliance' });
+  assert.equal(opp.tier, 'STRICT');
+  assert.equal(opp.archetype, 'VENDOR');
+  assert.equal(opp.isVendorSnipe, true);
+  assert.equal(opp.buyUnits, 2);
+  assert.equal(opp.buyCost, 30_000);
+  assert.equal(opp.netProfitBatch, 30_000); // 6g - 3g = 3g guaranteed (0% AH cut)
+  assert.equal(opp.sellProbability, 1);
+  assert.equal(opp.expectedValue, 30_000);
+  assert.equal(opp.strictFailures.length, 0);
+});
+
+test('preselectCandidates: preserves fat-finger mistakes (< 3% of median) and cached vendor snipes', () => {
+  const realmItems = {
+    items: {
+      10: { item: 10, price: 10_000, quantity: 4, recentMedian: 1_000_000 }, // 1g vs 100g median (1%!)
+      11: { item: 11, price: 5_000, quantity: 1, recentMedian: 8_000 }, // cached vendorSell = 20_000
+    },
+  };
+  const metaCache = {
+    '11': { name: 'Cheap Vendor Item', vendorSell: 20_000, isBoP: false },
+  };
+  const { candidates } = preselectCandidates(
+    realmItems,
+    {
+      inspectLimit: 32,
+      preMinTotalQty: 3,
+      preMinStandardCopper: 2_500,
+      preMinDiscountPct: 22,
+      preMinProfitCopper: 500,
+    },
+    new Set(),
+    metaCache
+  );
+  const ids = candidates.map((c) => c.itemId);
+  assert.ok(ids.includes(10), 'fat-finger 1g vs 100g must not be dropped');
+  assert.ok(ids.includes(11), 'cached below-vendor snipe must be preselected even at qty=1');
+});
+
+test('TSM Price-Tiered Curve: strict on cheap items, accepts high-value liquid flips at 78%', () => {
+  assert.ok(tsmMaxBuyPct(15_000, 'high', 'strict') <= 0.60);
+  assert.ok(tsmMaxBuyPct(2_000_000, 'high', 'strict') >= 0.82);
+  assert.ok(tsmMinRoiPct(2_000_000, 'high', 'strict') <= 16);
+  assert.ok(tsmMinStepPct(2_000_000, 'high', 'strict') <= 15);
+
+  // 200g liquid flask listed at 156g (78% of anchor, +31g net, +20% ROI, 22% gap)
+  const candidate = { itemId: 401, price: 1_560_000, qty: 10, recentMedian: 2_000_000 };
+  const now = {
+    auctions: [
+      { price: 1_560_000, quantity: 1 },
+      { price: 2_000_000, quantity: 4 },
+      { price: 2_050_000, quantity: 5 },
+    ],
+  };
+  const rows = makeDailyRows(14, (i) => ({ price: 2_000_000, quantity: 25 - i }));
+  const opp = analyzeOrderBook(
+    candidate,
+    now,
+    baseMeta({ name: 'Flask of the Titans', category: 'consumable' }),
+    { region: 'euf', realm: 'pve-alliance' },
+    { daily: rows, nowMs: NOW }
+  );
+  assert.equal(opp.liquidityTier, 'high');
+  assert.equal(opp.tier, 'STRICT');
+  assert.ok(opp.netProfitBatch > 300_000);
+});
+
+test('Wall Cluster Coherence: distant troll listing above wallPrice does not confirm the wall', () => {
+  const candidate = { itemId: 501, price: 50_000, qty: 6, recentMedian: 100_000 };
+  const now = {
+    auctions: [
+      { price: 50_000, quantity: 1 },
+      { price: 100_000, quantity: 2 }, // wall X = 10g
+      { price: 250_000, quantity: 3 }, // +150% above wall X (> +30% cluster cap!)
+    ],
+  };
+  const rows = makeDailyRows(14, (i) => ({ price: 100_000, quantity: 20 - i }));
+  const opp = analyzeOrderBook(
+    candidate,
+    now,
+    baseMeta(),
+    { region: 'euf', realm: 'pve-alliance' },
+    { daily: rows, nowMs: NOW }
+  );
+  assert.equal(opp.wallListings, 2);
+  assert.equal(opp.wallClusterListings, 1);
+  assert.equal(opp.tier, 'REJECTED');
+  assert.ok(opp.strictFailures.some((f) => /coherent wall listing/.test(f)));
+});
+
+test('Triple Conservative Anchor: lower 14d weighted daily median tightens safeExit and profit', () => {
+  // Recent median & wall spiked to 100g, but 14-day history sat at 60g
+  const rows = makeDailyRows(14, (i) => ({
+    price: i < 12 ? 600_000 : 1_000_000,
+    quantity: 20 - i,
+  }));
+  const summary = summarizeDailyHistory(rows, NOW);
+  assert.equal(summary.weightedDailyMedian, 600_000);
+
+  const candidate = { itemId: 601, price: 550_000, qty: 10, recentMedian: 1_000_000 };
+  const now = {
+    auctions: [
+      { price: 550_000, quantity: 1 },
+      { price: 1_000_000, quantity: 5 },
+      { price: 1_050_000, quantity: 4 },
+    ],
+  };
+  const opp = analyzeOrderBook(
+    candidate,
+    now,
+    baseMeta(),
+    { region: 'euf', realm: 'pve-alliance' },
+    { daily: rows, nowMs: NOW }
+  );
+  assert.equal(opp.weightedDailyMedian, 600_000);
+  assert.equal(opp.anchorPrice, 600_000);
+  assert.equal(opp.safeExit, Math.round(600_000 * 0.99));
+  assert.equal(opp.tier, 'REJECTED'); // buying at 55g vs 60g real anchor is a trap!
+});
+
+test('Deposit-Risk Gate: high-deposit BoE whose 24h deposit exceeds profit is rejected', () => {
+  // BoE weapon priced ABOVE vendorSell (not a vendor snipe), with high 24h AH deposit
+  const candidate = { itemId: 701, price: 62_000, qty: 4, recentMedian: 85_000 };
+  const now = {
+    auctions: [
+      { price: 62_000, quantity: 1 },
+      { price: 82_000, quantity: 1 },
+      { price: 85_000, quantity: 2 },
+    ],
+  };
+  const meta = baseMeta({
+    name: 'Heavy Deposit Greatsword',
+    quality: 3,
+    category: 'equipment',
+    itemLevel: 52,
+    isBoE: true,
+    vendorSell: 50_000, // 5g vendor -> 24h deposit = 1g 50s (15_000c)
+  });
+  const opp = analyzeOrderBook(candidate, now, meta, { region: 'euf', realm: 'pve-alliance' });
+  assert.equal(opp.isVendorSnipe, false);
+  assert.equal(opp.deposit24h, Math.floor(50_000 * VENDOR_SNIPE.depositRate24h));
+  assert.ok(opp.expectedDepositCost > 0);
+  assert.ok(opp.adjNetProfitBatch < opp.netProfitBatch);
+
+  // Extreme deposit case: 24h deposit (1g 80s) exceeds netProfitBatch (~1g 50s)
+  const metaExtreme = { ...meta, vendorSell: 60_000 }; // deposit = 18_000c > ~15_000c net profit
+  const oppBlocked = analyzeOrderBook(candidate, now, metaExtreme, { region: 'euf', realm: 'pve-alliance' });
+  assert.equal(oppBlocked.isVendorSnipe, false);
+  assert.equal(oppBlocked.tier, 'REJECTED');
+  assert.ok(oppBlocked.strictFailures.some((f) => /Deposit risk too high/.test(f)));
+});
+
+test('Price-Bounce ups: floor price rises track turnover and prevent false dead-stock flags', () => {
+  const store = {};
+  updateObsStore(store, { itemId: 801, minBuyout: 10_000, totalQty: 10 }, NOW);
+  updateObsStore(store, { itemId: 801, minBuyout: 11_000, totalQty: 12 }, NOW + 1800_000); // floor rose despite restock!
+  updateObsStore(store, { itemId: 801, minBuyout: 12_000, totalQty: 15 }, NOW + 3600_000);
+  assert.equal(store['801'].u, 2);
+
+  // Even if daily.json shows flat max quantity, 2+ live price-bounce ups prove it moves
+  const flatRows = makeDailyRows(14, () => ({ price: 10_000, quantity: 10 }));
+  const liq = computeLiquidity({ category: 'trade', daily: flatRows, obs: store['801'], nowMs: NOW + 3600_000 });
+  assert.equal(liq.deadStock, false);
+  assert.equal(liq.priceUps, 2);
 });

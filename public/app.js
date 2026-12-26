@@ -139,7 +139,9 @@ function renderLadder(opp) {
     <div class="ladder-wrap">
       <div class="ladder-header">
         <span>Live Order Book (${opp.totalListings} listings · ${opp.totalQty} units) — violet = buy batch · after GAP = market wall</span>
-        <span>Median: <strong>${formatCopper(opp.recentMedian)}</strong> · TSM cap: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong></span>
+        <span>${opp.archetype === 'VENDOR'
+          ? `NPC Vendor: <strong>${formatCopper(opp.vendorSell)}</strong> · 0% AH cut`
+          : `Anchor: <strong>${formatCopper(opp.anchorPrice ?? opp.recentMedian)}</strong>${opp.weightedDailyMedian ? ` (14d w-med ${formatCopper(opp.weightedDailyMedian)})` : ''} · Cap: <strong>≤ ${formatCopper(opp.tsmMaxBuyPrice)}</strong>${opp.tsmMaxBuyPct ? ` (${opp.tsmMaxBuyPct}%)` : ''}`}</span>
       </div>
       <div class="ladder">${parts.join('')}</div>
     </div>
@@ -159,7 +161,14 @@ function renderCard(opp) {
     ? `<img class="item-icon" src="${escapeHtml(opp.icon)}" alt="" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${fallbackIcon}'}else{this.style.visibility='hidden'}" />`
     : `<img class="item-icon" src="${fallbackIcon}" alt="" loading="lazy" />`;
 
-  const archPrefix = opp.tier === 'STRICT' ? '🎯 ' : opp.tier === 'BALANCED' ? '⚡ ' : '✕ ';
+  const archPrefix =
+    opp.archetype === 'VENDOR'
+      ? '💰 '
+      : opp.tier === 'STRICT'
+        ? '🎯 '
+        : opp.tier === 'BALANCED'
+          ? '⚡ '
+          : '✕ ';
   const newBadge = opp.isNew
     ? `<span class="badge badge-new">NEW</span>`
     : opp.priceDropped
@@ -196,6 +205,22 @@ function renderCard(opp) {
   const liqTierLabel =
     opp.liquidityTier === 'high' ? 'fast' : opp.liquidityTier === 'medium' ? 'medium' : 'slow';
 
+  const pSellPct =
+    typeof opp.sellProbability === 'number' ? Math.round(opp.sellProbability * 100) : null;
+  const evDisplay =
+    typeof opp.expectedValue === 'number' ? formatCopper(opp.expectedValue) : formatCopper(opp.netProfitBatch);
+  const depositSub =
+    opp.archetype === 'VENDOR'
+      ? 'Instant NPC sell · 0% cut'
+      : opp.deposit24h > 0
+        ? `Dep 24h: ${formatCopper(opp.deposit24h)} · ${opp.expectedRelists || 1}× relist est.`
+        : `Per unit: +${formatCopper(opp.netProfitUnit)} (net 5%)`;
+  const wallClusterNote =
+    opp.archetype === 'VENDOR'
+      ? `NPC vendor floor`
+      : `Jump +${opp.stepJumpPct}% · ${opp.wallClusterListings ?? opp.wallListings} list. (${opp.wallClusterUnits ?? opp.wallUnits}u) in +30%`;
+  const upsNote = opp.priceUps > 0 ? ` · ${opp.priceUps} ups` : '';
+
   return `
     <article class="card arch-${opp.archetype}${done ? ' is-done' : ''}" data-item-id="${opp.itemId}">
       <div class="card-head">
@@ -209,7 +234,7 @@ function renderCard(opp) {
             ${ilvlBadge}
           </div>
           <div class="item-sub">
-            ID #${opp.itemId} · Priced at <strong>${opp.tsmBuyPctOfAnchor}%</strong> of dual anchor · Undercut share: ${opp.undercutSharePct}%
+            ID #${opp.itemId} · Priced at <strong>${opp.tsmBuyPctOfAnchor}%</strong> of ${opp.archetype === 'VENDOR' ? 'vendor sell' : 'anchor'}${opp.tsmMaxBuyPct && opp.archetype !== 'VENDOR' ? ` (max ${opp.tsmMaxBuyPct}%)` : ''} · EV <strong>+${evDisplay}</strong>${pSellPct !== null ? ` (${pSellPct}% sell prob.)` : ''}
           </div>
         </div>
         <div class="score-box" title="Score 0-100: Book Anomaly /35, Median Confirmation /20, Profit&ROI /25, Liquidity /20">
@@ -230,33 +255,35 @@ function renderCard(opp) {
           <span class="metric-sub">Batch cost: ${formatCopper(opp.buyCost)} (${opp.buyListings} list.)</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Market wall (X)</span>
-          <span class="metric-val">${formatCopper(opp.wallPrice)}</span>
-          <span class="metric-sub">Jump +${opp.stepJumpPct}% · ${opp.wallUnits} units</span>
+          <span class="metric-label">${opp.archetype === 'VENDOR' ? 'NPC Vendor' : 'Market wall (X)'}</span>
+          <span class="metric-val">${formatCopper(opp.archetype === 'VENDOR' ? opp.vendorSell : opp.wallPrice)}</span>
+          <span class="metric-sub">${wallClusterNote}</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Safe relist</span>
+          <span class="metric-label">${opp.archetype === 'VENDOR' ? 'Sell to NPC' : 'Safe relist'}</span>
           <span class="metric-val">${formatCopper(opp.safeExit)}</span>
-          <span class="metric-sub">min(Wall, Median) −1%</span>
+          <span class="metric-sub">${opp.archetype === 'VENDOR' ? 'Guaranteed floor' : opp.weightedDailyMedian ? 'min(Wall, Med, 14d) −1%' : 'min(Wall, Median) −1%'}</span>
         </div>
         <div class="metric">
           <span class="metric-label">Batch net profit</span>
           <span class="metric-val profit">+${formatCopper(opp.netProfitBatch)}</span>
-          <span class="metric-sub">Per unit: +${formatCopper(opp.netProfitUnit)} (net 5%)</span>
+          <span class="metric-sub">${depositSub}</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Net ROI</span>
-          <span class="metric-val profit">+${opp.roiPct}%</span>
-          <span class="metric-sub">on capital spent</span>
+          <span class="metric-label">Expected value (EV)</span>
+          <span class="metric-val profit">+${evDisplay}</span>
+          <span class="metric-sub">+${opp.roiPct}% ROI${pSellPct !== null ? ` · ${pSellPct}% P(sell)` : ''}</span>
         </div>
         <div class="metric">
-          <span class="metric-label">Liquidity ${liqTierLabel === 'fast' ? '🔥' : liqTierLabel === 'slow' ? '🐌' : '≈'}</span>
-          <span class="metric-val">${opp.liquidityScore ?? '—'}/100 <small>${liqTierLabel}</small></span>
-          <span class="metric-sub">${opp.liquiditySource === 'history'
-            ? `${opp.liquidityDaysSeen}/${opp.liquidityWindowDays} days listed · ${opp.absorbedPerDay}/day absorbed · trend ${opp.priceTrendPct}%`
-            : opp.liquiditySource === 'observed'
-              ? `${opp.liquidityDaysSeen}d observed · ${opp.absorbedPerDay}/day absorbed`
-              : 'category hint only — not measured yet'}</span>
+          <span class="metric-label">Liquidity ${opp.archetype === 'VENDOR' ? '💎' : liqTierLabel === 'fast' ? '🔥' : liqTierLabel === 'slow' ? '🐌' : '≈'}</span>
+          <span class="metric-val">${opp.archetype === 'VENDOR' ? 'INSTANT' : `${opp.liquidityScore ?? '—'}/100 <small>${liqTierLabel}</small>`}</span>
+          <span class="metric-sub">${opp.archetype === 'VENDOR'
+            ? 'No AH wait — sell to any NPC'
+            : opp.liquiditySource === 'history'
+              ? `${opp.liquidityDaysSeen}/${opp.liquidityWindowDays}d · ${opp.absorbedPerDay}/d abs${upsNote} · trend ${opp.priceTrendPct}%`
+              : opp.liquiditySource === 'observed'
+                ? `${opp.liquidityDaysSeen}d obs · ${opp.absorbedPerDay}/d abs${upsNote}`
+                : 'category hint — awaiting 14d data'}</span>
         </div>
       </div>
 
@@ -417,10 +444,17 @@ function renderAll() {
     if (sortBy === 'profit') return b.netProfitBatch - a.netProfitBatch;
     if (sortBy === 'roi') return b.roiPct - a.roiPct;
     if (sortBy === 'cost') return a.buyCost - b.buyCost;
+    if (sortBy === 'score') {
+      const rank = { STRICT: 3, BALANCED: 2, REJECTED: 1 };
+      if (rank[b.tier] !== rank[a.tier]) return rank[b.tier] - rank[a.tier];
+      if (b.score !== a.score) return b.score - a.score;
+      return b.netProfitBatch - a.netProfitBatch;
+    }
     const rank = { STRICT: 3, BALANCED: 2, REJECTED: 1 };
     if (rank[b.tier] !== rank[a.tier]) return rank[b.tier] - rank[a.tier];
-    if (b.score !== a.score) return b.score - a.score;
-    return b.netProfitBatch - a.netProfitBatch;
+    const evDiff = (b.expectedValue ?? b.netProfitBatch) - (a.expectedValue ?? a.netProfitBatch);
+    if (evDiff !== 0) return evDiff;
+    return b.score - a.score;
   });
 
   if (filtered.length === 0) {

@@ -71,53 +71,53 @@
         </div>
       </section>
 
-      <!-- 7 TSM gates explainer -->
+      <!-- v3 Sniper gates explainer -->
       <details class="logic-box">
         <summary>
-          <span>TSM Sniper Formula (Measured Liquidity + Anti-Trap Gates)</span>
+          <span>Sniper Formula v3 (Vendor Floor + TSM Curve + Deposit &amp; Wall Coherence + EV)</span>
           <span class="summary-hint">Show rules ▾</span>
         </summary>
         <div class="logic-grid">
           <div>
-            <h3>1. No Trash &amp; ilvl Gate</h3>
+            <h3>0. Risk-Free Vendor Lane</h3>
             <p>
-              Always blocks <strong>gray (q0)</strong>, <strong>BoP</strong>, <strong>white non-materials</strong>,
-              and <strong>BoE gear</strong> with <code>ilvl &lt; 40</code> (unless Rare/Epic) to filter out
-              unsellable low-level traps.
+              Parses <strong>NPC Sell Price</strong> from Wowhead tooltips and sums all book tiers below
+              <code>vendorSell</code>. Any batch with <strong>≥ +25s</strong> guaranteed profit bypasses
+              AH gates (0% cut, 0 deposit, <code>P(sell) = 100%</code>).
             </p>
           </div>
           <div>
-            <h3>2. Measured Liquidity (does it sell?)</h3>
+            <h3>1. Triple Conservative Anchor</h3>
             <p>
-              Not a name keyword: <strong>14-day Undermine daily history</strong> (days listed, quantity
-              absorbed without a price drop, price trend, freshness) plus our own cross-scan observations.
-              Score 0–100 with source shown on each card. <strong>Dead stock</strong> (10+ days listed,
-              0 units absorbed) and <strong>falling knife</strong> (price down ≥ 25%) are rejected.
-              Category is only a hint until history is fetched.
+              <code>min(Wall X, Recent Median, 14d Weighted Median)</code> with a 7-day half-life
+              exponential decay. Exits safely at <code>Anchor × 0.99</code> so temporary price spikes
+              cannot trap you.
             </p>
           </div>
           <div>
-            <h3>3. Dual TSM Anchor</h3>
+            <h3>2. TSM Price-Tiered Curve</h3>
             <p>
-              Like <code>min(DBMarket, DBRegion)</code> in TSM: buyout must be <code>≤ 72%</code> of
-              <code>min(Wall X, Recent Median)</code> for measured-fast items and <code>≤ 62%</code>
-              for slow/unverified ones.
+              Max buyout % and min ROI scale smoothly with item value &amp; liquidity: strict on cheap
+              items (<code>≤ 60%</code> fast / <code>≤ 45%</code> slow under 2g) and forgiving on
+              high-value liquid flips (<code>≤ 82–84%</code> at 200g+). Fat-finger misprints
+              (<code>&lt; 3%</code> median) are never dropped.
             </p>
           </div>
           <div>
-            <h3>4. Isolated Anomaly &amp; Solid Wall</h3>
+            <h3>3. Coherent Wall &amp; Deposit Gate</h3>
             <p>
-              Requires at most <strong>1–2 undercut listings</strong> (<code>≤ 30%</code> of the book) and a
-              sharp gap <code>≥ 22% / 30%</code>. The wall behind needs <strong>≥ 4 units</strong> (fast)
-              or <strong>≥ 2 units</strong> (slow) and <strong>≥ 2 listings in every lane</strong>.
+              Requires <strong>≥ 2 wall sellers clustered within +30%</strong> of wall X (blocks fake
+              troll walls) and verifies 24h AH deposit (<code>30% × vendorSell</code>): net profit must
+              cover a deposit cycle and keep <strong>≥ +50s</strong> after expected relists.
             </p>
           </div>
           <div>
-            <h3>5. Net Profit, Safe Exit &amp; Ignore List</h3>
+            <h3>4. Measured Liquidity &amp; EV Ranking</h3>
             <p>
-              Net profit above <strong>+50s</strong> (after 5% AH cut) with <strong>≥ +28% ROI</strong>
-              (fast) or <strong>≥ +45% ROI</strong> (slow), exit at <code>min(Wall, Median) × 0.99</code>.
-              Synced TSM <strong>Ignore List</strong> included.
+              Combines 14-day absorption, live floor-price bounces (<code>ups</code>), and
+              <strong>Dead Stock / Falling Knife</strong> rejections. Deals are ranked by
+              <strong>Expected Value</strong> (<code>EV = adjProfit × P(sell)</code>) so the easiest,
+              fastest gold always floats to the top.
             </p>
           </div>
         </div>
@@ -153,6 +153,7 @@
           <label class="field">
             <span>Sort by</span>
             <select id="f-sort">
+              <option value="ev">Expected Value (EV)</option>
               <option value="score">TSM Score</option>
               <option value="gap">Gap % (Book jump)</option>
               <option value="profit">Batch net profit</option>
