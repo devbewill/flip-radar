@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ENGINE_VERSION,
   LIQUIDITY,
   TSM_GATES,
   VENDOR_SNIPE,
@@ -348,7 +349,8 @@ test('runScanCore: fetches daily history for plausible books, blocks dead stock,
       maxHistoryFetches: 4,
       nowMs: NOW + 10 * 60_000,
     });
-    assert.equal(calls.length - callsBefore, 3); // 1 discovery + 2 now only
+    assert.equal(calls.length - callsBefore, 2); // 1 discovery + 1 now (cached dead-stock #202 skipped!)
+    assert.equal(result2.stats.skippedKnownTrash, 1);
     assert.equal(result2.stats.historyFetched, 0);
     assert.ok(obsStore['201'].n >= 2);
   } finally {
@@ -570,4 +572,43 @@ test('Price-Bounce ups: floor price rises track turnover and prevent false dead-
   const liq = computeLiquidity({ category: 'trade', daily: flatRows, obs: store['801'], nowMs: NOW + 3600_000 });
   assert.equal(liq.deadStock, false);
   assert.equal(liq.priceUps, 2);
+});
+
+test('preselectCandidates: skips cached trash, low-ilvl BoEs, dead stock, and spike traps to save inspection slots', () => {
+  const realmItems = {
+    items: {
+      1: { item: 1, price: 5_000, quantity: 10, recentMedian: 100_000 }, // white non-material (Rag Doll)
+      2: { item: 2, price: 5_000, quantity: 10, recentMedian: 100_000 }, // low-ilvl green BoE
+      3: { item: 3, price: 5_000, quantity: 10, recentMedian: 100_000 }, // gray trash
+      4: { item: 4, price: 50_000, quantity: 10, recentMedian: 500_000 }, // spiked median (14d weighted = 50k)
+      5: { item: 5, price: 60_000, quantity: 20, recentMedian: 100_000 }, // real liquid herb!
+    },
+  };
+  const metaCache = {
+    '1': { name: 'Rag Doll', quality: 1, category: 'other', isBoP: false, metaVersion: 4 },
+    '2': { name: 'Green Trash Belt', quality: 2, category: 'equipment', itemLevel: 25, isBoP: false, metaVersion: 4 },
+    '3': { name: 'Broken Fang', quality: 0, category: 'other', isBoP: false, metaVersion: 4 },
+    '4': { name: 'Hammer', quality: 2, category: 'equipment', itemLevel: 50, isBoP: false, metaVersion: 4 },
+    '5': { name: 'Black Lotus', quality: 1, category: 'trade', isBoP: false, metaVersion: 4 },
+  };
+  const dailyCache = {
+    '4': { at: NOW, rows: makeDailyRows(14, (i) => ({ price: 50_000, quantity: 20 - i })) },
+  };
+  const res = preselectCandidates(
+    realmItems,
+    {
+      inspectLimit: 32,
+      preMinTotalQty: 3,
+      preMinStandardCopper: 2_500,
+      preMinDiscountPct: 22,
+      preMinProfitCopper: 500,
+    },
+    new Set(),
+    metaCache,
+    dailyCache,
+    NOW
+  );
+  assert.equal(res.skippedKnownTrash, 4);
+  assert.deepEqual(res.candidates.map((c) => c.itemId), [5]);
+  assert.ok(typeof ENGINE_VERSION === 'string' && ENGINE_VERSION.length > 0);
 });

@@ -1,4 +1,5 @@
 // ——— UI State ———
+const UI_VERSION = '3.1.0';
 let appState = null;
 let activeTier = 'STRICT'; // Default: true TSM Snipes only
 let soundEnabled = false;
@@ -103,6 +104,7 @@ const cardsRoot = document.getElementById('cards-root');
 const alertsStrip = document.getElementById('alerts-strip');
 const alertsList = document.getElementById('alerts-list');
 const scanDurationEl = document.getElementById('scan-duration');
+const appVersionEl = document.getElementById('app-version');
 const ignoreDrawer = document.getElementById('ignore-drawer');
 const ignoreListEl = document.getElementById('ignore-list');
 
@@ -412,8 +414,16 @@ function renderAll() {
   document.getElementById('count-done').textContent = String(doneCount);
   btnResetDone.hidden = doneCount === 0;
 
+  if (appVersionEl) {
+    const engVer = scan.engineVersion ? `v${scan.engineVersion}` : 'legacy';
+    appVersionEl.textContent = `Flip Radar UI v${UI_VERSION} · Engine ${engVer}`;
+  }
+
+  const skippedNote = scan.stats?.skippedKnownTrash
+    ? ` · ${scan.stats.skippedKnownTrash} known trash skipped`
+    : '';
   scanDurationEl.textContent = scan.durationMs
-    ? `Last scan: ${(scan.durationMs / 1000).toFixed(2)}s`
+    ? `Last scan: ${(scan.durationMs / 1000).toFixed(2)}s${skippedNote}`
     : '';
 
   const q = fSearch.value.trim().toLowerCase();
